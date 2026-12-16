@@ -7,3 +7,7 @@ Exit any running copy from the tray. Run Setup, review the license and select a 
 Alt+Space opens Chat. Alt+Shift+Space opens Pop. Ctrl+Alt+Esc triggers emergency stop. Review shortcut conflicts and customize them in Settings. Keep Permissions denied until needed. Use Temp to avoid saving a chat and review Memory before enabling it.
 
 In AI Providers, start an existing LM Studio or Ollama model server, check its localhost endpoint and select Detect Models or type its model ID. Offline Mode restricts requests to local providers. For OpenAI, Gemini, Claude, Groq, OpenRouter or a trusted compatible API, verify the endpoint, use Save Key, select the model and Test Connection. Cloud providers receive requests and may charge you. Never put keys in URLs. No subscription is included.
+
+## Endpoint and upgrade checks
+
+Use the final base URL without login information, query or fragment. Remote endpoints require HTTPS. Requests will not follow redirects. Save keys separately in Settings. Close Orbit before running Setup again. Only a same-version reinstall has been tested. Back up local data before a version change. See [getting started](GETTING_STARTED.md) and [troubleshooting](TROUBLESHOOTING.md).

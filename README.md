@@ -6,7 +6,7 @@
 
 Repository: <https://github.com/jeevan658482-creator/orbit--ai->
 
-> **Phase 9 testing** - Windows x64 one-directory and per-user installer builds. See the [build guide](docs/BUILD_GUIDE.md), [installation guide](docs/INSTALLATION.md) and [limitations](docs/KNOWN_LIMITATIONS.md).
+> **Phase 10 preview** — The Windows x64 test build is unsigned. Public downloads are closed pending [release checks](docs/RELEASE_CHECKLIST.md). See [getting started](docs/GETTING_STARTED.md), [installation](docs/INSTALLATION.md), [privacy](docs/PRIVACY.md), [troubleshooting](docs/TROUBLESHOOTING.md) and the [build guide](docs/BUILD_GUIDE.md).
 
 ## Implemented Capabilities (Phases 1–8)
 

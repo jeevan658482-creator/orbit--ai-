@@ -1,34 +1,21 @@
-(function () {
-  const root = document.documentElement;
-  const themeToggle = document.getElementById("themeToggle");
-  const tabButtons = document.querySelectorAll(".tab-btn[data-mode]");
-  const previewViews = document.querySelectorAll(".preview-view[data-view]");
+const theme = document.querySelector("#themeToggle");
+theme.addEventListener("click", () => {
+  const light = document.documentElement.dataset.theme === "dark";
+  document.documentElement.dataset.theme = light ? "light" : "dark";
+  theme.textContent = light ? "☾" : "☼";
+  theme.setAttribute("aria-label", light ? "Switch to dark theme" : "Switch to light theme");
+});
 
-  function applyTheme(theme) {
-    root.setAttribute("data-theme", theme);
-    if (themeToggle) {
-      themeToggle.textContent = theme === "dark" ? "Light Theme" : "Dark Theme";
-    }
+const buttons = document.querySelectorAll("[data-mode]");
+function showMode(mode) {
+  for (const button of buttons) {
+    button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
   }
-
-  if (themeToggle) {
-    themeToggle.addEventListener("click", function () {
-      const current = root.getAttribute("data-theme") === "light" ? "light" : "dark";
-      applyTheme(current === "dark" ? "light" : "dark");
-    });
+  for (const view of document.querySelectorAll("[data-view]")) {
+    view.hidden = view.dataset.view !== mode;
   }
-
-  tabButtons.forEach(function (button) {
-    button.addEventListener("click", function () {
-      const targetMode = button.getAttribute("data-mode");
-      tabButtons.forEach(function (btn) {
-        const active = btn === button;
-        btn.classList.toggle("is-active", active);
-        btn.setAttribute("aria-selected", active ? "true" : "false");
-      });
-      previewViews.forEach(function (view) {
-        view.classList.toggle("is-hidden", view.getAttribute("data-view") !== targetMode);
-      });
-    });
-  });
-})();
+}
+for (const button of buttons) {
+  button.addEventListener("click", () => showMode(button.dataset.mode));
+}
+showMode("chat");

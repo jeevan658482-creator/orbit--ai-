@@ -1,9 +1,10 @@
 # Instructions for Codex, Antigravity and other coding tools
 
 Work only inside Orbit. Preserve user edits and inspect git status before changes.
-Phase 9 packaging is under validation. Keep generated files in ignored build/ and dist/.
-Wait for explicit Phase 10 approval. Read ARCHITECTURE.md, SECURITY.md and PROJECT_PLAN.md.
+Phase 10 website and release validation are in progress. Keep build/ and dist/ ignored.
+Do not publish binaries or activate downloads until release checks pass and publication is authorized.
 
+Read ARCHITECTURE.md, SECURITY.md and PROJECT_PLAN.md.
 Use the project virtual environment, typed Python interfaces and small modules.
 Keep UI independent of adapters. Never give Chat control tools or bypass Pop policy.
 Do not install dependencies, download models, alter system settings, publish or

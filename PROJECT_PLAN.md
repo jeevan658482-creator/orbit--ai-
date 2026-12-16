@@ -11,4 +11,4 @@
 7. **[Complete — Phase 7]** Add SQLite Personal Memory + optional local embeddings, Universal Search across authorized sources, Pop Teach Mode, JSON Workflow Engine, local Scheduled Tasks & Event Triggers, Orbit Plugins & MCP Client, 6 specialized Pop Profiles, and functional Settings Memory/Workflows/Automations/Extensions/Search panels.
 8. **[Complete — Phase 8]** Refine the Lemon AI-inspired desktop UI, harden security boundaries and MCP tool enforcement, verify emergency stop and centralized permissions, tune SQLite/runtime performance, run the full suite and safe Windows smoke checks, and update release readiness information.
 9. **[Testing - Phase 9]** Windows x64 PyInstaller and Inno Setup builds, manual CI and checksums. Track validation in docs/RELEASE_CHECKLIST.md.
-10. **[Planned — Phase 10]** Publish an approved GitHub Release and update the public website only after release checks pass.
+10. **[In progress — Phase 10]** Validate the beta and preview website. Publish v0.1.0-beta only after the [gates](docs/RELEASE_CHECKLIST.md) pass. Verify assets before activating downloads.

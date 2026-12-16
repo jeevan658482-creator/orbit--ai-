@@ -1,6 +1,6 @@
 # Orbit Dependency Evaluation Plan
 
-Per `PROJECT_PLAN.md` and `README.md`, **Phase 1 has zero third-party runtime dependencies** (`requirements.txt` and `pyproject.toml` remain clean until each phase's compatibility and security review).
+The original Phase 1 plan below is historical. See [current validation](RELEASE_READINESS.md) and the build manifest for actual dependencies.
 
 Planned candidates for upcoming phases (to be verified for Windows 11 / Python compatibility, licensing, maintenance, and security before installation):
 
@@ -13,3 +13,9 @@ Planned candidates for upcoming phases (to be verified for Windows 11 / Python c
 | Phase 4 | Browser Automation | `playwright` | Apache-2.0 | Isolated browser contexts; never read user profile credential stores. |
 | Phase 4+ | Credential Storage | `keyring` (Windows Credential Manager) or native `ctypes` Advapi32 | MIT / Stdlib | Prefer Windows Credential Manager; evaluate `ctypes` vs `keyring`. |
 | Phase 8 | Testing | `pytest` | MIT | Standard library `unittest` is used in Phase 1; `pytest` may be added when needed. |
+
+## Windows candidate review
+
+The local PyPI JSON checks for 38 installed distributions returned no active listed advisories for those versions. This excludes standalone DLLs, runtime components and unlisted vulnerabilities. Inventory includes CPython 3.14.10, Qt 6.12.1, FFmpeg 9.0.2 and Playwright Node 26.15.0. Validate native advisories against those builds and identify the exact FFmpeg configuration before distribution. PyInstaller uses its bootloader exception. Python package metadata and bundled notices include MIT, PSF, Apache, BSD and LGPL terms.
+
+Complete the review of [Qt source and replacement obligations](https://www.qt.io/development/open-source-lgpl-obligations) and [FFmpeg redistribution](https://ffmpeg.org/legal.html). Provide version-matched corresponding source or a valid delivery arrangement, applicable notices and build information. A generic upstream link is insufficient evidence. No public redistribution clearance has been established.

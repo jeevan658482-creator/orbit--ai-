@@ -13,3 +13,13 @@ Phase 9 test builds are unsigned. Check the complete ZIP or installer against a 
 - **Phase 8 Verification Scope**: Automated tests verify default denial, Chat isolation, explicit approval, revocation, emergency stop, injection-shaped nested arguments, MCP schema checks, and safe UI startup/shutdown. The live Windows Credential Manager round-trip used a generated synthetic credential and passed; this does not certify every Windows account or deployed installer.
 - **Untrusted Data & Redacted Auditing**: Webpages, files, clipboard reads, UI Automation text, screenshots, and model outputs are tagged `UntrustedContent` and wrapped in `<untrusted_data>` during planning. `StructuredPlanParser` rejects arbitrary Python/shell strings (`eval`, `exec`, `os.system`, `raw_shell`) and unknown tools. `AuditLogger` persists redacted `AuditEvent`s locally without storing raw prompts, screenshots, or secrets.
 - **Credentials & Least Privilege**: BYOK API keys reside in Windows Credential Manager (`advapi32.dll`). Orbit does not request administrator privileges by default.
+
+## Reporting a security issue
+
+Use [GitHub private vulnerability reporting](https://github.com/jeevan658482-creator/orbit--ai-/security/advisories/new) if enabled. If unavailable, request a private contact channel from the maintainer without posting vulnerability details. Include the affected version, Windows build and a minimal synthetic reproduction in private. Never include keys, account tokens, sensitive logs or private screenshots.
+
+## Beta review
+
+Configured provider URLs may not contain credentials, queries or fragments. Remote servers require HTTPS. Verify the endpoint owner before saving a key. Provider and speech requests reject redirects. Local AI bypasses proxy settings. Existing profiles containing credentials in URLs require manual removal and credential rotation.
+
+The source plugin worker is a subprocess with the current user's OS rights. It is not an OS security sandbox. Do not approve untrusted code or MCP servers. The packaged edition blocks external Python workers. Broker checks do not certify arbitrary third-party executables. See [current evidence and limits](docs/RELEASE_READINESS.md).

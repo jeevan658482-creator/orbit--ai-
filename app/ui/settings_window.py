@@ -36,12 +36,14 @@ from app.memory.personal_memory import PersonalMemoryService
 from app.memory.storage import LocalStorage
 from app.memory.universal_search import UniversalSearchService
 from app.models.contracts import (
+    AIProviderError,
     ConnectionTestResult,
     ModelDescriptor,
     ModelGenerationConfig,
     ProviderId,
 )
 from app.models.providers import ProviderRegistry
+from app.models.http_transport import validate_http_url
 from app.permissions.manager import PermissionManager, PermissionPolicy
 from app.permissions.models import AutonomyLevel, PermissionLevel
 from app.plugins.manager import PluginManager
@@ -407,7 +409,8 @@ class SettingsWindow(QDialog):
     def test_and_detect_models(self) -> None:
         if self._probe_thread is not None:
             return
-        self.save_ai_settings()
+        if not self.save_ai_settings():
+            return
         cfg = self.current_generation_config()
         self._set_connection_badge("Testing connection…", ok=None)
         self.detect_models_btn.setEnabled(False)
@@ -455,11 +458,16 @@ class SettingsWindow(QDialog):
             self.settings_saved.emit()
         self.footer_status.setText(result_obj.message)
 
-    def save_ai_settings(self) -> None:
+    def save_ai_settings(self) -> bool:
         pid = self.current_provider_id()
         endpoint = (
             self.endpoint_edit.text().strip() or self._registry.get_metadata(pid).default_endpoint
         )
+        try:
+            endpoint = validate_http_url(endpoint)
+        except AIProviderError as exc:
+            self.footer_status.setText(str(exc))
+            return False
         self._settings.selected_provider = pid.value
         self._settings.set_endpoint_for_provider(pid.value, endpoint)
         self._settings.selected_model = self.default_model_combo.currentText().strip()
@@ -470,6 +478,7 @@ class SettingsWindow(QDialog):
         self.ai_settings_changed.emit()
         self.settings_saved.emit()
         self.footer_status.setText("Saved AI provider settings (without secrets).")
+        return True
 
     def wait_for_probe_idle(self, timeout_ms: int = 2000) -> None:
         thread = self._probe_thread

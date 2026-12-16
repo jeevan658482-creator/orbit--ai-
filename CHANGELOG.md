@@ -2,6 +2,12 @@
 
 ## 0.1.0 (unreleased)
 
+### Phase 10 — beta preparation
+
+- Reject provider redirects, URL credentials and remote cleartext endpoints. Loopback connections bypass proxy settings. Server error bodies are omitted from provider error messages.
+- Removed unused Qt PDF and virtual keyboard components and mock speech plugin from Windows builds.
+- Updated the preview website, installation and privacy guides, and added real Chat and Pop screenshots. No public binary release.
+
 ### Phase 9 - Windows testing
 
 - Added a windowed one-directory build, per-user installer, startup opt-in, portable archive, checksums and manual Windows workflow.

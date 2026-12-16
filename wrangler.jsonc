@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "orbit-ai",
+  "name": "orbit--ai",
   "compatibility_date": "2026-12-16",
   "assets": {
     "directory": "./website",

@@ -9,11 +9,18 @@
 - [x] Install to a temporary directory, open UI, verify shortcuts, reinstall and silently uninstall with startup off.
 - [x] Measure startup, idle resources and synthetic hotkey response.
 
+## Phase 10 local evidence
+
+- [x] All 74 tests passed, including redirect and offline boundary checks.
+- [x] Live LM Studio chat on a disposable profile and native tray actions triggered programmatically.
+- [x] Rebuilt installer smoke test, all 478 ZIP files checked and candidate hashes regenerated.
+- [x] Preview site tested at five widths with disabled downloads.
+
 ## Before public distribution
 
-- [ ] Run manual CI and verify its output independently on clean Windows 10 and 11 x64 standard accounts without Python.
+- [ ] Check Windows CI and verify its output independently on clean Windows 10 and 11 x64 standard accounts without Python.
 - [ ] Test real keyboard conflicts, tray menu and Quit, high DPI, multiple monitors and integrated graphics.
 - [ ] Exercise interactive Setup, startup opt-in, a different-version upgrade, rollback and both uninstall data choices with disposable profiles.
 - [ ] Validate packaged provider and permission settings, hardware, licensed model and browser integrations with authorized test accounts.
 - [ ] Review third-party terms, source availability, provenance and unsigned binary warnings. Define signing, incident response and rollback ownership.
-- [ ] Require explicit approval before Phase 10 or any public download.
+- [ ] Verify tag uniqueness, approved public assets, anonymous downloads and SHA-256 before enabling links.

@@ -45,3 +45,9 @@ Current implementation status for Windows 10 and 11 (Phases 1–8 implemented; P
 ## Phase 9 Windows packaging
 
 The executable loads Qt, SQLite, Playwright drivers, embedded Python themes and libraries from the sibling _internal tree. The spec generates the icon and PE metadata from project inputs. The installer writes program files under LocalAppData/Programs/Orbit and optional per-user shortcuts. The tray startup shortcut passes --mode tray. Settings and SQLite remain outside that tree across upgrades. Chats, memory, workflows, audit and tasks occupy separate logical tables in orbit.db. SQLite temporary storage uses memory and runtime scratch files use the Windows user temp directory. API keys use Windows Credential Manager. The frozen process cannot serve as an arbitrary Python worker.
+
+## Phase 10 distribution boundaries
+
+Provider and speech requests use an opener that rejects redirects. Loopback bypasses system proxies. Configured endpoints require HTTPS outside loopback and exclude URL credentials, query and fragment. Offline Mode remains an AI provider control.
+
+The existing orbit--ai Worker serves website/ only. Screenshots come from a disposable Windows profile, with an unsent Pop task and a local model reply. No model traffic goes through the website. The public repository workflow tests and builds without uploading candidate binaries. Activation requires independent asset verification.

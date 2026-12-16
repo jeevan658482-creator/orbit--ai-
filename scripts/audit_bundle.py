@@ -18,7 +18,8 @@ for path in root.rglob("*"):
         raise SystemExit(f"Unexpected link {path}")
     if not path.is_file():
         continue
-    if (path.suffix.lower() in blocked or path.name.lower().startswith((".env", "settings.json", "orbit.db"))
+    if (path.name.lower() in {"qpdf.dll", "qt6pdf.dll", "qtexttospeech_mock.dll", "qt6virtualkeyboard.dll"}
+            or path.suffix.lower() in blocked or path.name.lower().startswith((".env", "settings.json", "orbit.db"))
             or {"screenshots", "recordings", "userdata", ".git", ".venv"} & set(path.parts)
             or key.search(path.read_bytes())):
         raise SystemExit(f"Review unexpected content in {path}")

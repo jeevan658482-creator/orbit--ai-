@@ -45,6 +45,10 @@ for package in metadata.distributions():
 data.append((str(out/'ThirdParty.txt'), '.'))
 a = Analysis([str(root/'main.py')], pathex=[str(root)], datas=data,
              excludes=['mouseinfo','tkinter','pytest','PySide6.QtWebEngineCore','PySide6.QtPdf','faster_whisper'])
+# Qt hooks auto-collect optional image readers, virtual keyboard and test speech.
+unused = {'qpdf.dll','qt6pdf.dll','qtvirtualkeyboardplugin.dll','qt6virtualkeyboard.dll',
+          'qtexttospeech_mock.dll'}
+a.binaries = [entry for entry in a.binaries if Path(entry[0]).name.lower() not in unused]
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name='Orbit', console=False,
           icon=str(icon), version=info, upx=False)

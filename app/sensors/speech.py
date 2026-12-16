@@ -14,7 +14,7 @@ from uuid import uuid4
 
 from app.core.contracts import AssistantMode, CancellationToken, Capability
 from app.models.contracts import ProviderId
-from app.models.http_transport import is_loopback_url, validate_http_url
+from app.models.http_transport import is_loopback_url, open_endpoint, validate_http_url
 from app.permissions.manager import PermissionManager
 from app.permissions.models import PermissionRequest
 from app.security.boundaries import TrustSource, UntrustedContent
@@ -53,7 +53,7 @@ class SpeechRecognizerService:
     ) -> None:
         self._permissions = permission_manager
         self._credentials = credential_store
-        self._urlopen = urlopen_fn or urllib.request.urlopen
+        self._urlopen = urlopen_fn or open_endpoint
 
     @staticmethod
     def is_faster_whisper_installed() -> bool:

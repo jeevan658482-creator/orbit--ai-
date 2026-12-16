@@ -7,6 +7,7 @@ import socket
 import urllib.error
 import urllib.parse
 import urllib.request
+from http.client import HTTPResponse
 from typing import Iterator, Mapping, Protocol
 
 from app.core.contracts import CancellationToken
@@ -17,9 +18,29 @@ from app.models.contracts import (
 )
 
 
+class _RejectRedirects(urllib.request.HTTPRedirectHandler):
+    """Never forward credentials, user content or offline requests to a redirect."""
+
+    def redirect_request(
+        self, req: urllib.request.Request, fp: HTTPResponse, code: int, msg: str,
+        headers: object, newurl: str,
+    ) -> None:
+        return None
+
+
+def open_endpoint(request: urllib.request.Request, *, timeout: float) -> HTTPResponse:
+    handlers: list[urllib.request.BaseHandler] = [_RejectRedirects()]
+    if is_loopback_url(request.full_url):
+        handlers.append(urllib.request.ProxyHandler({}))
+    return urllib.request.build_opener(*handlers).open(request, timeout=timeout)
+
+
 def is_loopback_url(url: str) -> bool:
     """Return True if url targets localhost or loopback IP."""
-    parsed = urllib.parse.urlparse(url.strip())
+    try:
+        parsed = urllib.parse.urlparse(url.strip())
+    except ValueError:
+        return False
     host = (parsed.hostname or "").lower()
     return host in {"127.0.0.1", "localhost", "::1"}
 
@@ -27,13 +48,21 @@ def is_loopback_url(url: str) -> bool:
 def validate_http_url(url: str, *, offline_mode: bool = False) -> str:
     """Validate HTTP(S) scheme and enforce offline-mode loopback restrictions."""
     clean = url.strip().rstrip("/")
-    parsed = urllib.parse.urlparse(clean)
-    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-        raise AIProviderError(f"Invalid AI endpoint URL: '{url}'. Must start with http:// or https://.")
+    try:
+        parsed = urllib.parse.urlsplit(clean)
+        _ = parsed.port
+    except ValueError as exc:
+        raise AIProviderError("Invalid endpoint host or port.") from exc
+    if (parsed.scheme not in {"http", "https"} or not parsed.hostname
+            or parsed.username is not None or parsed.query or parsed.fragment
+            or "%" in parsed.netloc or "\\" in clean or any(ord(c) <= 32 for c in clean)):
+        raise AIProviderError("Use a server URL without credentials, query or fragment. Use Save Key for keys.")
     if offline_mode and not is_loopback_url(clean):
         raise OfflineModeError(
             "Offline Mode is enabled. Non-local cloud endpoints are blocked."
         )
+    if parsed.scheme != "https" and not is_loopback_url(clean):
+        raise AIProviderError("Remote servers require HTTPS. HTTP is limited to loopback.")
     return clean
 
 
@@ -85,22 +114,7 @@ class UrllibHttpTransport:
     @staticmethod
     def _format_http_error(exc: urllib.error.HTTPError, url: str) -> AIProviderError:
         status = exc.code
-        detail = ""
-        try:
-            raw = exc.read(4096).decode("utf-8", errors="replace").strip()
-            if raw:
-                parsed = json.loads(raw)
-                if isinstance(parsed, dict):
-                    err_obj = parsed.get("error")
-                    if isinstance(err_obj, dict) and err_obj.get("message"):
-                        detail = str(err_obj["message"])
-                    elif parsed.get("message"):
-                        detail = str(parsed["message"])
-                    else:
-                        detail = raw[:240]
-        except Exception:
-            detail = ""
-
+        exc.close()
         if status in (401, 403):
             msg = "Authentication failed (check API key in Settings -> AI Providers)."
         elif status == 404:
@@ -109,8 +123,6 @@ class UrllibHttpTransport:
             msg = "Provider rate limit or quota exceeded (HTTP 429)."
         else:
             msg = f"Provider returned HTTP {status}."
-        if detail:
-            msg = f"{msg} {detail}"
         return AIProviderError(msg)
 
     def request_json(
@@ -128,7 +140,7 @@ class UrllibHttpTransport:
 
         req = self._build_request(method, url, headers, payload)
         try:
-            with urllib.request.urlopen(req, timeout=max(1.0, float(timeout_seconds))) as resp:
+            with open_endpoint(req, timeout=max(1.0, float(timeout_seconds))) as resp:
                 if cancellation_token is not None:
                     cancellation_token.register_callback(lambda _r: resp.close())
                     if cancellation_token.is_cancelled:
@@ -166,7 +178,7 @@ class UrllibHttpTransport:
 
         req = self._build_request(method, url, headers, payload)
         try:
-            resp = urllib.request.urlopen(req, timeout=max(1.0, float(timeout_seconds)))
+            resp = open_endpoint(req, timeout=max(1.0, float(timeout_seconds)))
         except urllib.error.HTTPError as exc:
             raise self._format_http_error(exc, url) from exc
         except (urllib.error.URLError, TimeoutError, socket.timeout, OSError) as exc:

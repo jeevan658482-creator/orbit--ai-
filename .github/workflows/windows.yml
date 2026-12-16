@@ -1,9 +1,14 @@
 name: Orbit Windows test build
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/windows.yml']
 permissions:
   contents: read
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || github.event.repository.private == false
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
@@ -26,6 +31,7 @@ jobs:
           ./scripts/build-installer.ps1
           .venv/Scripts/python.exe -m zipfile -t dist/Orbit-Portable.zip
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name == 'workflow_dispatch' && github.event.repository.private == true
         with:
           name: Orbit-x64-test
           retention-days: 3
