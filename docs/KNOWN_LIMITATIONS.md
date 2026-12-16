@@ -11,3 +11,7 @@
 
 - Public beta and installer downloads are on hold. Only same-version reinstall and silent removal have been tested. Physical hotkey and interactive deletion validation require a disposable Windows session.
 - Endpoint redirects, remote HTTP and query-based credentials are unsupported. Use the final HTTPS base URL and Save Key.
+
+## Final verification
+
+The local hardware test process required termination and did not report results. Physical camera and microphone behavior remains unverified. One local Pop planning request exceeded 150 seconds. A longer retry completed on the isolated fixture. Installed shortcut automation is separate from physical input. See [the evidence](RELEASE_READINESS.md).

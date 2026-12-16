@@ -54,3 +54,7 @@ Current version 0.1.0 | Phase 10 preview. Public beta on hold. See [current resu
 ## Phase 10 — beta preparation
 
 Rebuilt and tested unsigned x64 packages. The local Windows suite passed 74 tests. A synthetic question received a real LM Studio reply in Chat. Native tray actions ran programmatically. The website uses real app screenshots and keeps public downloads closed. Clean machines, physical shortcuts, version migration, interactive data removal and native redistribution review remain outstanding.
+
+## Final beta validation, 2026-12-17
+
+Verified interactive installation and installed files. Local Chat, automated hotkeys and emergency stop passed. The isolated Pop fixture succeeded on a longer retry. Updated test synchronization, cleanup and clipboard isolation without changing application code. Public beta remains blocked by sensor validation, clean-machine and lifecycle tests and native distribution review. See [results](docs/RELEASE_READINESS.md).

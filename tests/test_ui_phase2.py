@@ -6,12 +6,12 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Iterator, Mapping
+from typing import Callable, Iterator, Mapping
 from uuid import uuid4
 
 os.environ.setdefault("QT_QPA_PLATFORM", "windows")
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QDeadlineTimer, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -93,25 +93,33 @@ class Phase2DesktopUITests(unittest.TestCase):
             enable_tray=enable_tray,
         )
 
+    @staticmethod
+    def _wait_for_ui(condition: Callable[[], bool]) -> None:
+        """Pump queued Qt events until the expected state or a bounded timeout."""
+        deadline = QDeadlineTimer(3000)
+        while not condition() and not deadline.hasExpired():
+            QTest.qWait(20)
+
     def test_startup_windows_escape_hide_and_shutdown(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             ctrl = self._create_controller(tmp, enable_tray=True)
-            results = ctrl.start(initial_mode="chat", show_on_start=True)
-            self.assertEqual(len(results), 3)
-            self.assertTrue(all(r.registered for r in results))
+            try:
+                results = ctrl.start(initial_mode="chat", show_on_start=True)
+                self.assertEqual(len(results), 3)
+                self.assertTrue(all(r.registered for r in results))
 
-            self.assertTrue(ctrl.chat_window.isVisible())
-            QTest.keyClick(ctrl.chat_window.input_box, Qt.Key.Key_Escape)
-            QTest.qWait(220)
-            self.assertFalse(ctrl.chat_window.isVisible())
+                self.assertTrue(ctrl.chat_window.isVisible())
+                QTest.keyClick(ctrl.chat_window.input_box, Qt.Key.Key_Escape)
+                self._wait_for_ui(lambda: not ctrl.chat_window.isVisible())
+                self.assertFalse(ctrl.chat_window.isVisible())
 
-            if ctrl.tray is not None and ctrl.tray.is_available:
-                self.assertTrue(ctrl.tray.is_visible)
-                ctrl.tray.open_pop_requested.emit()
-                self.app.processEvents()
-                self.assertTrue(ctrl.pop_window.isVisible())
-
-            ctrl.shutdown()
+                if ctrl.tray is not None and ctrl.tray.is_available:
+                    self.assertTrue(ctrl.tray.is_visible)
+                    ctrl.tray.open_pop_requested.emit()
+                    self.app.processEvents()
+                    self.assertTrue(ctrl.pop_window.isVisible())
+            finally:
+                ctrl.shutdown()
             self.assertEqual(len(ctrl.hotkey_manager.bindings), 0)
             self.assertFalse(ctrl.chat_window.isVisible())
             self.assertFalse(ctrl.pop_window.isVisible())
@@ -127,7 +135,7 @@ class Phase2DesktopUITests(unittest.TestCase):
                 self.assertFalse(ctrl.chat_window.is_expanded)
                 ctrl.chat_window.input_box.setPlainText("Hello Orbit")
                 ctrl.chat_window.send_btn.click()
-                QTest.qWait(150)
+                self._wait_for_ui(lambda: len(ctrl.chat_window.turns) >= 2)
 
                 self.assertTrue(ctrl.chat_window.is_expanded)
                 self.assertEqual(

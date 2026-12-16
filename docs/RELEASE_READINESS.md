@@ -2,6 +2,27 @@
 
 Internal testing only. No public release, download activation or paid signing. See [outstanding checks](RELEASE_CHECKLIST.md).
 
+## Final validation on 2026-12-17
+
+**Hold the public beta.** No public download or tag was created. The candidate in the manifest below remains current. The three modified runtime modules in the executable matched compiled project code, the final source commit changed no runtime inputs, and all three hashes matched. All 478 files in the portable ZIP and installed program matched the audited distribution. Static file, common credential pattern and local profile path checks passed within their limited coverage.
+
+### Installed Windows application
+
+- Launched the unsigned 103,880,391-byte installer interactively. Confirmed per-user installation, registration and startup. No silent installation or uninstall was performed during this pass.
+- Automated Windows keystrokes opened Chat and Pop, hid the floating windows with Escape, and triggered Ctrl+Alt+Esc while idle. The installed Pop UI showed the stopped state and Reset Stop. Physical keyboard tests and hotkey conflict behavior remain unconfirmed.
+- Settings detected three models on the loopback LM Studio server and automatically selected the first available model. The installed app answered 17 times 23 with 391 in Temp. Camera, microphone, screen and Teach indicators were off in idle Pop.
+- The current installation was left intact. Tray actions and clean shutdown have prior automated coverage. Manual tray Quit, dot interactions and restart persistence still require verification on the installed profile. Prior silent uninstall retained an isolated database. Interactive deletion was not tested on personal data.
+
+### Separate isolated checks
+
+- A live loopback streaming prompt returned the expected answer. Preferences round-tripped and a synthetic conversation survived reopening SQLite. A real LM Studio Pop planning call timed out at 150 seconds. A retry with a 360-second timeout generated a single validated list_directory step. The broker completed it against an isolated synthetic folder with a fixture approval restricted to that folder. This does not verify the installed approval dialog.
+- The approved local microphone and preview check exceeded its intended duration. The validation subprocess was terminated and exited without reporting device results. Duration and successful hardware release through normal stop are unverified. No media save or upload step was used. Investigate with a synthetic high-load harness and an independent timeout before another consented physical test. External accounts remained disconnected.
+- Credential Manager round-trip passed using a synthetic entry. Automated tests covered denial, revocation, emergency stop, memory, workflow execution, injection handling and document creation. Fake transports and scripted approvals do not establish live account behavior.
+- Suite run 1 had one error in 74 tests. Escape exceeded a fixed wait and cleanup failed on an open SQLite file. Run 2 passed Escape and failed one fixed-delay Chat assertion. Both tests now wait up to three seconds for their UI state. Cleanup runs even on assertion failure. Run 3 passed 74/74 with no skips in 108.877 seconds. A legacy copy test wrote synthetic text to the Windows clipboard. It now checks the write with a mock. The final suite passed 74/74 in 97.945 seconds with zero skips, errors or failures.
+- [Previous hosted build](https://github.com/jeevan658482-creator/orbit--ai-/actions/runs/49871687653) passed Windows tests and packaging. The existing orbit--ai Worker previously reported a successful production build. Its public URL remains unconfirmed.
+
+See [release checklist](RELEASE_CHECKLIST.md) for open gates and [dependency review](DEPENDENCIES.md) for native libraries.
+
 ## Phase 10 candidate on 2026-12-16
 
 **Hold public binaries.** The site is a preview. The intended tag is v0.1.0-beta. Native component provenance and corresponding source delivery, clean Windows testing, interactive data removal, real keyboard verification and cross-version migration are open. See [dependencies](DEPENDENCIES.md).

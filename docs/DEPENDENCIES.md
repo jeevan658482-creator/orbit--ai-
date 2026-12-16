@@ -19,3 +19,7 @@ Planned candidates for upcoming phases (to be verified for Windows 11 / Python c
 The local PyPI JSON checks for 38 installed distributions returned no active listed advisories for those versions. This excludes standalone DLLs, runtime components and unlisted vulnerabilities. Inventory includes CPython 3.14.10, Qt 6.12.1, FFmpeg 9.0.2 and Playwright Node 26.15.0. Validate native advisories against those builds and identify the exact FFmpeg configuration before distribution. PyInstaller uses its bootloader exception. Python package metadata and bundled notices include MIT, PSF, Apache, BSD and LGPL terms.
 
 Complete the review of [Qt source and replacement obligations](https://www.qt.io/development/open-source-lgpl-obligations) and [FFmpeg redistribution](https://ffmpeg.org/legal.html). Provide version-matched corresponding source or a valid delivery arrangement, applicable notices and build information. A generic upstream link is insufficient evidence. No public redistribution clearance has been established.
+
+## Candidate recheck on 2026-12-17
+
+All 38 local package versions were checked again using public PyPI version metadata. No active listed advisories were returned. The five bundled FFmpeg libraries reported LGPL 2.1 or later and shared linking via their runtime metadata. Matching source, provenance, build flags, notices and native runtime security review remain release gates. No broad security or license clearance is implied.

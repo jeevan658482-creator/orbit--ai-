@@ -9,6 +9,7 @@ import time
 import unittest
 from pathlib import Path
 from typing import Iterator, Mapping
+from unittest.mock import patch
 from uuid import uuid4
 
 os.environ.setdefault("QT_QPA_PLATFORM", "windows")
@@ -481,12 +482,11 @@ class PopFoundationAndChatUITests(unittest.TestCase):
                     [("user", "Say hi"), ("assistant", "First reply")],
                 )
 
-                # Copy response
-                ctrl.chat_window.copy_last_response()
+                # Verify the exact write without touching the Windows user clipboard.
+                with patch("app.ui.chat_window.QApplication.clipboard") as clipboard:
+                    ctrl.chat_window.copy_last_response()
+                    clipboard.return_value.setText.assert_called_once_with("First reply")
                 self.assertIn("Copied", ctrl.chat_window.status_label.text())
-                clip_text = QApplication.clipboard().text()
-                if clip_text:
-                    self.assertEqual(clip_text, "First reply")
 
                 # Regenerate with new mocked response
                 transport.stream_responses["http://127.0.0.1:1234/v1/chat/completions"] = [

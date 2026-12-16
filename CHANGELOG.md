@@ -2,6 +2,11 @@
 
 ## 0.1.0 (unreleased)
 
+### Release validation
+
+- Verified the existing unsigned build after interactive installation. No runtime or installer changes.
+- Wait for Chat and Escape UI state in tests, guarantee shutdown on assertion failure and isolate clipboard writes.
+
 ### Phase 10 — beta preparation
 
 - Reject provider redirects, URL credentials and remote cleartext endpoints. Loopback connections bypass proxy settings. Server error bodies are omitted from provider error messages.
