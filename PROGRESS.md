@@ -1,6 +1,6 @@
 # Orbit Development Progress
 
-Current version: `0.1.0` | Current milestone: **Phase 7 Complete (Memory, Teach Mode, Workflows and Extensions)**
+Current version: `0.1.0` | Current milestone: **Phase 8 Complete (UI Refinement, Security and Optimization)**
 
 ## Completed Phases
 
@@ -34,8 +34,19 @@ Current version: `0.1.0` | Current milestone: **Phase 7 Complete (Memory, Teach 
 - **Teach Mode, Workflows & Automations (`app/workflows/`)**: Deliberate `TeachModeService` (visible indicator, auto-pause on protected apps and password/OTP fields, semantic step preference), JSON `WorkflowEngine` (sequential/conditional steps, `${var}` substitution, retries, timeouts, dry-run, pause/cancel, AI drafts, untrusted import gate), and `AutomationSchedulerService` (once/daily/weekly/monthly/interval schedules + loop/cooldown-protected triggers).
 - **Plugins, MCP & Pop Profiles (`app/plugins/`, `app/integrations/mcp_client.py`, `app/agent/profiles.py`)**: Manifest-based lazy `PluginManager` with isolated subprocess workers, JSON-RPC 2.0 `MCPClientManager` with CredentialStore token storage and `TrustSource.PLUGIN_OUTPUT` tagging, 6 specialized Pop profiles, `76` registered tools in `ToolRegistry`, and functional Settings sub-tabs (**Memory**, **Workflows**, **Automations**, **Extensions**, **Search**).
 
-## Known Limitations & Environment Notes (Phase 7)
-- **Verification & Windows Installer Deferred**: Security audit hardening, performance profiling, and PyInstaller + Inno Setup packaging remain planned in **Phases 8–9**.
+### Phase 8: UI Refinement, Security and Optimization
+- **Lemon AI-inspired interfaces**: Refined spacing, compact Chat dimensions, Ctrl+K Universal Search, screen-edge clamping for floating windows/dot, hover/status feedback and an Emergency Stop item on the dot menu; Settings theme colors now apply to the dot, which reflects Pop activity and returns to idle only after explicit Emergency Stop reset.
+- **Security hardening**: Recursive checks reject nested policy overrides, untrusted objects, and command shell operators; MCP stdio requires `SHELL_COMMAND`, remote MCP requires `NETWORK_REQUEST`, and unbrokered connection management fails closed. MCP and plugin tool calls have no public direct-execution route, are registered in the broker, and validate declared names/required/allowed arguments (including empty schemas). Universal Search escapes Google Drive query literals.
+- **Central policy and stop verification**: Full tests cover default-deny policies, Chat isolation, explicit trusted approval, revocation, cancellation, Emergency Stop, and brokered MCP denial/approval. Sensor/device services remain idle until explicitly activated; shutdown stops services and optimizes storage.
+- **SQLite/performance baseline**: WAL mode, `synchronous=NORMAL`, in-memory temp tables, a bounded 4 MiB cache, and passive checkpoint/`PRAGMA optimize` on shutdown. Five local post-import context-start samples had a 0.0249 s mean (the first was 0.0625 s; later samples were 0.0142–0.0178 s); additional working set peaked at 1.035 MiB and new Python allocations averaged 62,798 bytes. Imports were already loaded; process CPU samples were quantized at roughly 15.6 ms, so this is not a steady-state CPU profile.
+- **Verification**: Full Windows test suite passed: 72 tests, 0 failures, 0 skips. Windows Credential Manager round-trip passed with a generated synthetic secret. CLI `--status` and `--json` smoke checks passed; no physical sensor, external service, install/upgrade, or installer test was run.
+
+## Release Readiness & Remaining Limitations (Phase 8)
+- **Installer not ready**: No PyInstaller/Inno Setup package, install/upgrade/uninstall validation, signing, or release checksum has been produced. Those belong to Phase 9; public distribution belongs to Phase 10.
+- **Deployment unchanged**: Website source is updated, but no Cloudflare settings, deployment configuration, or live deployment were changed. The existing Workers Static Assets configuration remains in place.
+- **External integrations**: MCP, embeddings, cloud AI, Google Workspace, and other external services remain user-configured and were not contacted during these checks; Phase 8 tests use synthetic/fake transports.
+- **Performance scope**: The recorded timing/allocation values describe this Windows development environment and context creation after imports, not steady-state CPU, complete process memory, or representative end-user workloads.
+- **Safety scope**: Hardware activation, remote account actions, and destructive real-user workflows were not smoke-tested; tests use synthetic data and fake adapters.
 - **Embeddings & MCP Servers Tested Offline/Mocked**: Local embedding ranking and MCP `initialize` / `tools/list` / `resources/list` / `tools/call` were verified in automated tests using fake embedding vectors and `_MockMcpTransport`; live embedding servers or external MCP servers require user configuration.
 - **Scheduler Runtime Scope**: Local scheduled tasks and event triggers execute via `AutomationSchedulerService` only while Orbit is running; Windows login startup remains unchecked by default and is never enabled silently.
 - **Isolated Plugin Subprocesses**: Tested end-to-end on real Python subprocesses in `TemporaryDirectory` using `shell=False` and sanitized environment variables; downloaded external plugins still start disabled (`approved=False`) until reviewed.

@@ -113,6 +113,9 @@ class LocalStorage:
                 return
             self._conn.execute("PRAGMA foreign_keys = ON;")
             self._conn.execute("PRAGMA journal_mode = WAL;")
+            self._conn.execute("PRAGMA synchronous = NORMAL;")
+            self._conn.execute("PRAGMA temp_store = MEMORY;")
+            self._conn.execute("PRAGMA cache_size = -4096;")
             self._conn.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS conversations (
@@ -677,6 +680,14 @@ class LocalStorage:
                 return
             self._conn.execute(sql, params)
             self._conn.commit()
+
+    def optimize(self) -> None:
+        """Run lightweight SQLite WAL checkpoint and query planner optimization."""
+        with self._lock:
+            if self._closed:
+                return
+            self._conn.execute("PRAGMA optimize;")
+            self._conn.execute("PRAGMA wal_checkpoint(PASSIVE);")
 
     def close(self) -> None:
         with self._lock:

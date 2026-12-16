@@ -26,4 +26,4 @@ When ready to publish:
    - Deploy command: `npx wrangler deploy`
 2. Cloudflare reads `wrangler.jsonc` and serves `./website` directly from edge static assets with custom `404.html` handling.
 
-*Note: Do not run automatic deployments during Phase 1.*
+*Phase 8 updated the local `website/` source only. No Cloudflare settings, deployment configuration, or live deployment were changed. Do not deploy the site as a release announcement until Phase 10 release approval.*

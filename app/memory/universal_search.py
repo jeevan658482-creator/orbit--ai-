@@ -268,7 +268,8 @@ class UniversalSearchService:
 
     def _search_google_drive(self, connector, q: str) -> list[SearchResultItem]:  # noqa: ANN001
         try:
-            args = {"query": f"name contains '{q}'" if q else "", "page_size": 10}
+            safe_q = q.replace("\\", "\\\\").replace("'", "\\'")
+            args = {"query": f"name contains '{safe_q}'" if safe_q else "", "page_size": 10}
             resp = connector.execute_action("drive_search_files" if q else "drive_list_files", args)
             files = resp.get("files", []) if isinstance(resp, dict) else []
             out: list[SearchResultItem] = []

@@ -17,6 +17,7 @@ from app.permissions.manager import PermissionPolicy
 from app.permissions.models import PermissionLevel
 from app.security.boundaries import (
     PromptInjectionGuard,
+    ProtectedAppGuard,
     SecurityBoundaryError,
     TrustSource,
     UntrustedContent,
@@ -76,6 +77,12 @@ class MCPClientManager:
         self._transport: HttpTransport = transport or UrllibHttpTransport()
         self._cached_tools: dict[str, list[MCPToolDescriptor]] = {}
         self._cached_resources: dict[str, list[MCPResourceDescriptor]] = {}
+        self._tool_registry: ToolRegistry | None = None
+
+    def set_tool_registry(self, registry: ToolRegistry) -> None:
+        """Attach Pop's brokered registry for subsequently discovered MCP tools."""
+        self._tool_registry = registry
+        self.register_discovered_tools(registry)
 
     def add_server(
         self,
@@ -96,6 +103,13 @@ class MCPClientManager:
             raise SecurityBoundaryError("MCP endpoint or command must not be empty.")
         if clean_type == "http_jsonrpc":
             validate_http_url(clean_ep, offline_mode=False)
+        else:
+            exe_key = ProtectedAppGuard.normalize_app_key(clean_ep)
+            if exe_key in ProtectedAppGuard.DEFAULT_PROTECTED_APPS or exe_key.removesuffix(".exe") in ProtectedAppGuard.DEFAULT_PROTECTED_APPS:
+                raise SecurityBoundaryError(
+                    f"MCP stdio command '{exe_key}' is protected and disallowed."
+                )
+            PromptInjectionGuard.validate_action_arguments({"command": clean_ep, "args": list(args)})
         if enabled and not approved:
             raise SecurityBoundaryError("Unknown MCP servers cannot be enabled without explicit approval.")
 
@@ -163,21 +177,56 @@ class MCPClientManager:
         self._storage.execute_write("DELETE FROM mcp_servers WHERE server_id = ?", (server_id,))
 
     def requested_permissions(self, cfg: MCPServerConfig) -> tuple[Capability, ...]:
+        required = [Capability.EXTERNAL_INTEGRATIONS]
         if cfg.transport_type == "http_jsonrpc" and not is_loopback_url(cfg.endpoint_or_command):
-            return (Capability.EXTERNAL_INTEGRATIONS, Capability.NETWORK_REQUEST)
-        return (Capability.EXTERNAL_INTEGRATIONS,)
+            required.append(Capability.NETWORK_REQUEST)
+        if cfg.transport_type == "stdio":
+            required.append(Capability.SHELL_COMMAND)
+        return tuple(required)
 
-    def _assert_server_allowed(self, cfg: MCPServerConfig) -> None:
+    def _assert_server_allowed(
+        self,
+        cfg: MCPServerConfig,
+        *,
+        broker_authorized: bool,
+    ) -> None:
         if not (cfg.enabled and cfg.approved):
             raise SecurityBoundaryError(f"MCP server '{cfg.name}' is not approved and enabled.")
+        brokered_capability = (
+            Capability.SHELL_COMMAND
+            if cfg.transport_type == "stdio"
+            else Capability.EXTERNAL_INTEGRATIONS
+        )
         for cap in self.requested_permissions(cfg):
-            if self._policy.get_level(cap) == PermissionLevel.DENIED:
+            level = self._policy.get_level(cap)
+            if level == PermissionLevel.DENIED:
                 raise SecurityBoundaryError(
                     f"MCP server '{cfg.name}' blocked: permission '{cap.value}' is denied."
                 )
+            if (
+                cap == brokered_capability
+                and level == PermissionLevel.ASK_EVERY_TIME
+                and not broker_authorized
+            ):
+                raise SecurityBoundaryError(
+                    f"MCP server '{cfg.name}' blocked: '{cap.value}' needs an explicit "
+                    "session grant for connection management."
+                )
+            if cap != brokered_capability and level == PermissionLevel.ASK_EVERY_TIME:
+                raise SecurityBoundaryError(
+                    f"MCP server '{cfg.name}' blocked: '{cap.value}' requires a session grant "
+                    "because this secondary capability cannot open a separate approval prompt."
+                )
 
-    def _rpc(self, cfg: MCPServerConfig, method: str, params: Mapping[str, object] | None = None) -> dict[str, object]:
-        self._assert_server_allowed(cfg)
+    def _rpc(
+        self,
+        cfg: MCPServerConfig,
+        method: str,
+        params: Mapping[str, object] | None = None,
+        *,
+        broker_authorized: bool = False,
+    ) -> dict[str, object]:
+        self._assert_server_allowed(cfg, broker_authorized=broker_authorized)
         req_payload = {
             "jsonrpc": "2.0",
             "id": uuid4().hex[:8],
@@ -269,6 +318,8 @@ class MCPClientManager:
                     )
                 )
         self._cached_tools[server_id] = out
+        if self._tool_registry is not None:
+            self.register_discovered_tools(self._tool_registry)
         return list(out)
 
     def discover_resources(self, server_id: str) -> list[MCPResourceDescriptor]:
@@ -300,7 +351,7 @@ class MCPClientManager:
         self._cached_resources[server_id] = out
         return list(out)
 
-    def call_tool(
+    def _call_tool(
         self,
         server_id: str,
         tool_name: str,
@@ -310,7 +361,26 @@ class MCPClientManager:
         if cfg is None:
             raise FileNotFoundError(f"MCP server '{server_id}' not found.")
         PromptInjectionGuard.validate_action_arguments(arguments)
-        res = self._rpc(cfg, "tools/call", {"name": tool_name, "arguments": dict(arguments)})
+        cached = self._cached_tools.get(server_id)
+        if cached is not None:
+            match = next((t for t in cached if t.tool_name == tool_name), None)
+            if match is None:
+                raise SecurityBoundaryError(f"Tool '{tool_name}' is not declared by MCP server '{cfg.name}'.")
+            for req in match.required_args:
+                if req not in arguments or arguments[req] is None:
+                    raise SecurityBoundaryError(f"MCP tool '{tool_name}' requires argument '{req}'.")
+            allowed = set(match.required_args) | set(match.allowed_args)
+            extra = [str(k) for k in arguments.keys() if str(k) not in allowed]
+            if extra:
+                raise SecurityBoundaryError(
+                    f"MCP tool '{tool_name}' rejected unexpected argument(s): {', '.join(extra)}."
+                )
+        res = self._rpc(
+            cfg,
+            "tools/call",
+            {"name": tool_name, "arguments": dict(arguments)},
+            broker_authorized=True,
+        )
         text = json.dumps(res, ensure_ascii=True, default=str)
         return UntrustedContent(
             source=TrustSource.PLUGIN_OUTPUT,
@@ -328,12 +398,16 @@ class MCPClientManager:
                 reg_name = f"mcp_{cfg.server_id}_{desc.tool_name}"
 
                 def _make_handler(sid=cfg.server_id, tname=desc.tool_name):
-                    return lambda args, _t: self.call_tool(sid, tname, args)
+                    return lambda args, _t: self._call_tool(sid, tname, args)
 
                 registry.register(
                     ToolSpec(
                         name=reg_name,
-                        capability=Capability.EXTERNAL_INTEGRATIONS,
+                        capability=(
+                            Capability.SHELL_COMMAND
+                            if cfg.transport_type == "stdio"
+                            else Capability.EXTERNAL_INTEGRATIONS
+                        ),
                         operation=f"mcp:{cfg.name}:{desc.tool_name}",
                         description=f"[MCP:{cfg.name}] {desc.description.content[:120]}",
                         required_args=desc.required_args,

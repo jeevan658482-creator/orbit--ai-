@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, Qt
-from PySide6.QtGui import QKeyEvent, QKeySequence, QMouseEvent, QScreen, QShortcut
+from PySide6.QtGui import QColor, QKeyEvent, QKeySequence, QMouseEvent, QScreen, QShortcut
 from PySide6.QtWidgets import QFrame, QGraphicsDropShadowEffect, QSizeGrip, QVBoxLayout, QWidget
 
 
@@ -34,17 +34,17 @@ class FloatingPopupBase(QWidget):
         outer_layout.addWidget(self.card)
 
         shadow = QGraphicsDropShadowEffect(self.card)
-        shadow.setBlurRadius(22)
-        shadow.setOffset(0, 6)
-        shadow.setColor(Qt.GlobalColor.black)
+        shadow.setBlurRadius(18)
+        shadow.setOffset(0, 5)
+        shadow.setColor(QColor(0, 0, 0, 95))
         self.card.setGraphicsEffect(shadow)
 
         self.card_layout = QVBoxLayout(self.card)
-        self.card_layout.setContentsMargins(16, 14, 16, 14)
-        self.card_layout.setSpacing(10)
+        self.card_layout.setContentsMargins(14, 12, 14, 12)
+        self.card_layout.setSpacing(8)
 
         self._fade_anim = QPropertyAnimation(self, b"windowOpacity", self)
-        self._fade_anim.setDuration(130)
+        self._fade_anim.setDuration(120)
         self._fade_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._fade_anim.finished.connect(self._on_fade_finished)
         self._hiding_via_anim = False
@@ -81,11 +81,22 @@ class FloatingPopupBase(QWidget):
         self.move(x, y)
         self._has_positioned = True
 
+    def _clamp_to_screen(self, pt: QPoint) -> QPoint:
+        screen = self.screen()
+        if screen is None:
+            return pt
+        avail = screen.availableGeometry()
+        max_x = max(avail.x(), avail.right() - self.width() + 1)
+        max_y = max(avail.y(), avail.bottom() - self.height() + 1)
+        return QPoint(max(avail.x(), min(pt.x(), max_x)), max(avail.y(), min(pt.y(), max_y)))
+
     def show_floating(self) -> None:
         self._fade_anim.stop()
         self._hiding_via_anim = False
         if not self._has_positioned:
             self.center_on_active_screen()
+        else:
+            self.move(self._clamp_to_screen(self.pos()))
         if self._animations_enabled:
             self.setWindowOpacity(0.0)
             self.show()
@@ -143,7 +154,7 @@ class FloatingPopupBase(QWidget):
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         if self._drag_offset is not None and (event.buttons() & Qt.MouseButton.LeftButton):
-            self.move(event.globalPosition().toPoint() - self._drag_offset)
+            self.move(self._clamp_to_screen(event.globalPosition().toPoint() - self._drag_offset))
             event.accept()
             return
         super().mouseMoveEvent(event)

@@ -2,6 +2,14 @@
 
 ## 0.1.0 (unreleased)
 
+### Phase 8 — UI Refinement, Security and Optimization
+- Refined floating Chat and desktop dot sizing/spacing, theme colors, screen-edge clamping, hover/status indication, dot-menu Emergency Stop, and the `Ctrl+K` Universal Search shortcut.
+- Hardened nested action argument validation against policy overrides, untrusted objects, and shell operators; escaped Google Drive search literals.
+- Routed MCP and plugin tool execution only through Pop's brokered registry, enforced tool names and argument schemas (including empty schemas), and required `SHELL_COMMAND` for stdio and `NETWORK_REQUEST` for remote MCP servers. Connection-management calls fail closed without needed session grants.
+- Tuned SQLite WAL/cache/temp storage and added shutdown query optimization/checkpointing.
+- Added Phase 8 tests for nested injection cases, brokered MCP authorization/schema validation, UI behavior, emergency stop, and SQLite/startup allocation thresholds. Full suite passed on Windows (72 tests); Credential Manager used a synthetic round-trip.
+- Updated website and release-readiness documentation. No installer was built and no Cloudflare deployment was initiated.
+
 ### Phase 7 — Memory, Teach Mode, Workflows and Extensions
 - Implemented local-first SQLite Personal Memory & Context Retrieval (`app/memory/personal_memory.py`, `app/memory/storage.py`) across all 10 memory categories, short/long-term scopes, duplicate detection, secret refusal, Temporary Chat exclusion (`OrbitChatWindow.is_temporary`), keyword + optional local HTTP embedding ranking, and cloud-provider sharing guards.
 - Implemented scoped Universal Search (`app/memory/universal_search.py`, `UniversalSearchDialog`) across user-selected `allowed_directories`, conversations, task history, workflows, installed apps, documents, source code, and connected Google Drive/Gmail without whole-disk indexing.

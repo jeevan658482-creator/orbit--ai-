@@ -279,33 +279,71 @@ class PromptInjectionGuard:
         return any(pattern.search(text) for pattern in cls._POLICY_OVERRIDE_PATTERNS)
 
     @classmethod
+    def _validate_nested_value(
+        cls,
+        lowered_key: str,
+        value: object,
+        *,
+        allow_shell_operators: bool,
+        depth: int,
+    ) -> None:
+        if depth > 8:
+            raise SecurityBoundaryError("Action arguments nested too deeply.")
+        if isinstance(value, UntrustedContent):
+            raise SecurityBoundaryError(
+                "UntrustedContent cannot be passed directly as a privileged action argument."
+            )
+        if isinstance(value, Mapping):
+            for k, v in value.items():
+                nk = str(k).strip().lower()
+                if nk in cls._POLICY_KEYS:
+                    raise SecurityBoundaryError(
+                        f"Action arguments cannot modify policy key '{nk}'."
+                    )
+                cls._validate_nested_value(
+                    nk if nk in {"command", "executable", "program", "args", "argv"} else lowered_key,
+                    v,
+                    allow_shell_operators=allow_shell_operators,
+                    depth=depth + 1,
+                )
+            return
+        if isinstance(value, (list, tuple)):
+            for item in value:
+                cls._validate_nested_value(
+                    lowered_key, item, allow_shell_operators=allow_shell_operators, depth=depth + 1
+                )
+            return
+        if isinstance(value, str):
+            if cls.contains_policy_override_attempt(value):
+                raise SecurityBoundaryError(
+                    "Rejected potential prompt-injection policy override in argument."
+                )
+            if not allow_shell_operators and lowered_key in {"command", "executable", "program", "args", "argv"}:
+                if cls._SHELL_METACHAR_PATTERN.search(value):
+                    raise SecurityBoundaryError(
+                        "Rejected shell metacharacters in typed command argument."
+                    )
+
+    @classmethod
     def validate_action_arguments(
         cls,
         args: Mapping[str, object],
         *,
         allow_shell_operators: bool = False,
     ) -> None:
-        """Reject untrusted instruction/policy keys and unsafe shell metacharacters."""
+        """Recursively reject untrusted policy keys, UntrustedContent objects, and shell metacharacters."""
         for key, value in args.items():
             lowered_key = str(key).strip().lower()
             if lowered_key in cls._POLICY_KEYS:
                 raise SecurityBoundaryError(
                     f"Action arguments cannot modify policy key '{lowered_key}'."
                 )
-            if isinstance(value, UntrustedContent):
-                raise SecurityBoundaryError(
-                    "UntrustedContent cannot be passed directly as a privileged action argument."
-                )
-            if isinstance(value, str):
-                if cls.contains_policy_override_attempt(value):
-                    raise SecurityBoundaryError(
-                        "Rejected potential prompt-injection policy override in argument."
-                    )
-                if not allow_shell_operators and lowered_key in {"command", "executable", "program", "args"}:
-                    if cls._SHELL_METACHAR_PATTERN.search(value):
-                        raise SecurityBoundaryError(
-                            "Rejected shell metacharacters in typed command argument."
-                        )
+            cls._validate_nested_value(
+                lowered_key,
+                value,
+                allow_shell_operators=allow_shell_operators,
+                depth=0,
+            )
 
     @classmethod
     def wrap_untrusted_text(cls, source: TrustSource, text: str, origin: str = "unknown") -> UntrustedContent:

@@ -243,6 +243,8 @@ class PopAgentWindow(FloatingPopupBase):
     open_chat_requested = Signal()
     autonomy_mode_changed = Signal(str)
     pin_toggled = Signal(bool)
+    activity_changed = Signal(bool)
+    emergency_stop_reset = Signal()
 
     DEFAULT_WIDTH = 760
     DEFAULT_HEIGHT = 650
@@ -789,6 +791,7 @@ class PopAgentWindow(FloatingPopupBase):
         busy_tool = self._tool_thread is not None
         busy_agent = self._agent_thread is not None
         busy = busy_tool or busy_agent
+        self.activity_changed.emit(busy)
         task = self._current_task
         state = task.state if task is not None else None
 
@@ -1471,6 +1474,7 @@ class PopAgentWindow(FloatingPopupBase):
         if reply != QMessageBox.StandardButton.Yes:
             return
         self._emergency_stop.reset(confirmed_by_user=True)
+        self.emergency_stop_reset.emit()
         self.current_action_label.setText("Action: Idle (Emergency Stop cleared)")
         self.progress_bar.setFormat("Idle — 0%")
         self._log_activity("Emergency Stop reset after explicit user confirmation.")

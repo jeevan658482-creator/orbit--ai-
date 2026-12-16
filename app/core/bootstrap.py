@@ -109,7 +109,7 @@ class OrbitContext:
             "chat": self.identity.chat_name,
             "tagline": self.identity.tagline,
             "version": self.identity.version,
-            "phase": "Phase 7 (Memory, Teach Mode, Workflows & Extensions)",
+            "phase": "Phase 8 (UI Refinement, Security Audit & Optimization)",
             "autonomy_level": self.policy.autonomy_level.value,
             "capabilities_total": len(Capability),
             "capabilities_denied_by_default": denied_count,
@@ -279,6 +279,7 @@ def create_application_context(
         workflow_engine=workflow_engine,
         scheduler_service=scheduler_service,
     )
+    mcp_manager.set_tool_registry(tool_registry)
     agent_engine = PopAgentEngine(
         lifecycle=lifecycle,
         emergency_stop=emergency_stop,

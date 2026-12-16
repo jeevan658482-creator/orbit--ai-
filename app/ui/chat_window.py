@@ -70,8 +70,8 @@ class OrbitChatWindow(FloatingPopupBase):
     model_selected = Signal(str)
     pin_toggled = Signal(bool)
 
-    COMPACT_HEIGHT = 215
-    EXPANDED_HEIGHT = 540
+    COMPACT_HEIGHT = 205
+    EXPANDED_HEIGHT = 530
     DEFAULT_WIDTH = 700
 
     def __init__(
@@ -374,6 +374,10 @@ class OrbitChatWindow(FloatingPopupBase):
         self._sc_regen = QShortcut(QKeySequence("Ctrl+R"), self)
         self._sc_regen.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         self._sc_regen.activated.connect(self.regenerate_last_response)
+
+        self._sc_search = QShortcut(QKeySequence("Ctrl+K"), self)
+        self._sc_search.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self._sc_search.activated.connect(self.open_universal_search)
 
         self._rerender_conversation()
         self.refresh_history_list()

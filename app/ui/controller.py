@@ -229,8 +229,11 @@ class OrbitDesktopApp(QObject):
 
         self.floating_dot.chat_requested.connect(self.toggle_chat)
         self.floating_dot.pop_requested.connect(self.toggle_pop)
+        self.floating_dot.emergency_stop_requested.connect(self._on_emergency_stop)
         self.floating_dot.settings_requested.connect(self.show_settings)
         self.floating_dot.hide_dot_requested.connect(lambda: self.set_floating_dot_visible(False))
+        self.pop_window.activity_changed.connect(self._on_pop_activity_changed)
+        self.pop_window.emergency_stop_reset.connect(self._on_emergency_stop_reset)
 
         self.settings_window.theme_changed.connect(
             lambda mode: self.apply_theme(ThemeMode(mode))
@@ -333,7 +336,8 @@ class OrbitDesktopApp(QObject):
     def apply_theme(self, mode: ThemeMode) -> None:
         self.settings.theme = mode
         self.app.setStyleSheet(build_stylesheet(mode))
-        self.floating_dot.set_accent(get_palette(mode).accent)
+        pal = get_palette(mode)
+        self.floating_dot.set_theme_colors(pal.bg_window, pal.border, pal.accent)
         self.chat_window.refresh_theme()
 
     def set_floating_dot_visible(self, visible: bool) -> None:
@@ -388,8 +392,17 @@ class OrbitDesktopApp(QObject):
         )
 
     def _on_emergency_stop(self) -> None:
+        self.floating_dot.set_status_mode("danger")
         self.chat_window.stop_generation()
         self.pop_window.trigger_emergency_stop()
+
+    def _on_pop_activity_changed(self, active: bool) -> None:
+        if self.context.emergency_stop.is_engaged:
+            return
+        self.floating_dot.set_status_mode("active" if active else "idle")
+
+    def _on_emergency_stop_reset(self) -> None:
+        self.floating_dot.set_status_mode("idle")
 
     def show_chat(self) -> None:
         self.chat_window.show_floating()
@@ -449,6 +462,7 @@ class OrbitDesktopApp(QObject):
         self.context.camera_service.stop_camera()
         self.context.tts_service.stop()
         self.context.browser_service.close()
+        self.context.storage.optimize()
         self.context.storage.close()
         self.chat_window.hide()
         self.pop_window.hide()

@@ -315,13 +315,13 @@ class PluginManager:
             },
         )
 
-    def execute_plugin_tool(
+    def _execute_plugin_tool(
         self,
         plugin_id: str,
         tool_name: str,
         arguments: Mapping[str, object],
     ) -> UntrustedContent:
-        """Execute an enabled plugin tool in isolation, returning UntrustedContent."""
+        """Execute an enabled, registered plugin tool after the broker has authorized it."""
         plug = self._plugins.get(plugin_id)
         if plug is None:
             raise SecurityBoundaryError(f"Unknown plugin '{plugin_id}'.")
@@ -329,12 +329,40 @@ class PluginManager:
             raise SecurityBoundaryError(f"Plugin '{plug.manifest.name}' is not approved and enabled.")
         if not plug.compatible:
             raise SecurityBoundaryError(plug.compatibility_note)
+        declaration = next(
+            (item for item in plug.manifest.tools if item.tool_name == tool_name),
+            None,
+        )
+        if declaration is None:
+            raise SecurityBoundaryError(
+                f"Tool '{tool_name}' is not declared by plugin '{plug.manifest.name}'."
+            )
 
         PromptInjectionGuard.validate_action_arguments(arguments)
+        allowed = set(declaration.required_args) | set(declaration.allowed_args)
+        missing = [
+            name for name in declaration.required_args
+            if name not in arguments or arguments[name] is None
+        ]
+        if missing:
+            raise SecurityBoundaryError(
+                f"Plugin tool '{tool_name}' requires argument(s): {', '.join(missing)}."
+            )
+        unexpected = [str(name) for name in arguments if str(name) not in allowed]
+        if unexpected:
+            raise SecurityBoundaryError(
+                f"Plugin tool '{tool_name}' rejected unexpected argument(s): {', '.join(unexpected)}."
+            )
         for perm in plug.manifest.required_permissions:
-            if self._policy.get_level(perm) == PermissionLevel.DENIED:
+            level = self._policy.get_level(perm)
+            if level == PermissionLevel.DENIED:
                 raise SecurityBoundaryError(
                     f"Plugin '{plug.manifest.name}' requires permission '{perm.value}' (currently denied)."
+                )
+            if perm != declaration.required_capability and level == PermissionLevel.ASK_EVERY_TIME:
+                raise SecurityBoundaryError(
+                    f"Plugin '{plug.manifest.name}' requires a session grant for secondary "
+                    f"permission '{perm.value}'."
                 )
 
         try:
@@ -402,7 +430,7 @@ class PluginManager:
                 reg_name = f"plugin_{plug.manifest.plugin_id}_{decl.tool_name}"
 
                 def _make_handler(p_id=plug.manifest.plugin_id, t_name=decl.tool_name):
-                    return lambda args, _t: self.execute_plugin_tool(p_id, t_name, args)
+                    return lambda args, _t: self._execute_plugin_tool(p_id, t_name, args)
 
                 registry.register(
                     ToolSpec(

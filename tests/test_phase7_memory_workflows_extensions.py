@@ -562,17 +562,28 @@ class Phase7MemoryWorkflowsExtensionsTests(unittest.TestCase):
 
                 # Approve & enable plugin, but permission is STILL denied by default!
                 ctx.plugin_manager.set_plugin_enabled("hello_ext", enabled=True, approved=True)
-                with self.assertRaises(SecurityBoundaryError):
-                    ctx.plugin_manager.execute_plugin_tool("hello_ext", "echo_msg", {"msg": "hi"})
+                self.assertEqual(ctx.plugin_manager.register_enabled_tools(ctx.tool_registry), 1)
+                denied_plugin = ctx.tool_executor.execute(
+                    mode=AssistantMode.POP,
+                    tool_name="plugin_hello_ext_echo_msg",
+                    arguments={"msg": "hi"},
+                )
+                self.assertFalse(denied_plugin.ok)
 
                 ctx.policy.set_level(Capability.EXTERNAL_INTEGRATIONS, PermissionLevel.ALLOW_FOR_SESSION)
                 ctx.permission_manager.set_approval_prompt(_ScriptedPrompt(approve=True))
-                out = ctx.plugin_manager.execute_plugin_tool("hello_ext", "echo_msg", {"msg": "orbit"})
-                self.assertEqual(out.source, TrustSource.PLUGIN_OUTPUT)
-                self.assertIn("orbit", out.content)
+                out = ctx.tool_executor.execute(
+                    mode=AssistantMode.POP,
+                    tool_name="plugin_hello_ext_echo_msg",
+                    arguments={"msg": "orbit"},
+                )
+                self.assertTrue(out.ok)
+                self.assertIsInstance(out.data, UntrustedContent)
+                assert isinstance(out.data, UntrustedContent)
+                self.assertEqual(out.data.source, TrustSource.PLUGIN_OUTPUT)
+                self.assertIn("orbit", out.data.content)
 
                 # Register into centralized ToolRegistry and verify executor runs it
-                self.assertEqual(ctx.plugin_manager.register_enabled_tools(ctx.tool_registry), 1)
                 exec_res = ctx.tool_executor.execute(
                     mode=AssistantMode.POP,
                     tool_name="plugin_hello_ext_echo_msg",
@@ -604,9 +615,18 @@ class Phase7MemoryWorkflowsExtensionsTests(unittest.TestCase):
 
                 tools = ctx.mcp_manager.discover_tools(srv.server_id)
                 self.assertEqual(tools[0].description.source, TrustSource.PLUGIN_OUTPUT)
-                mcp_out = ctx.mcp_manager.call_tool(srv.server_id, "summarize_ticket", {"ticket_id": "T-42"})
-                self.assertEqual(mcp_out.source, TrustSource.PLUGIN_OUTPUT)
-                self.assertIn("T-42", mcp_out.content)
+                mcp_exec = ctx.tool_executor.execute(
+                    mode=AssistantMode.POP,
+                    tool_name=f"mcp_{srv.server_id}_summarize_ticket",
+                    arguments={"ticket_id": "T-42"},
+                    task_id="mcp_1",
+                    session_id="plg_s",
+                )
+                self.assertTrue(mcp_exec.ok)
+                self.assertIsInstance(mcp_exec.data, UntrustedContent)
+                assert isinstance(mcp_exec.data, UntrustedContent)
+                self.assertEqual(mcp_exec.data.source, TrustSource.PLUGIN_OUTPUT)
+                self.assertIn("T-42", mcp_exec.data.content)
 
                 # Invalid tool rejection via ToolRegistry
                 bad_tool = ctx.tool_executor.execute(

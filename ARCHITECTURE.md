@@ -1,6 +1,6 @@
 # Orbit architecture
 
-Current implementation status for Windows 10 and 11 (Phases 1–7 implemented; Phases 8–10 planned).
+Current implementation status for Windows 10 and 11 (Phases 1–8 implemented; Phases 9–10 planned).
 
 ## Boundaries
 
@@ -28,15 +28,16 @@ Current implementation status for Windows 10 and 11 (Phases 1–7 implemented; P
 ## Voice, Camera & Application Integrations (Phase 6)
 
 - `app/sensors` adds permission-gated `MicrophoneService` (QtMultimedia PCM16 push-to-talk with live RMS indicators), `SpeechRecognizerService` (local Whisper HTTP, optional local `faster-whisper`, or explicitly consented BYOK cloud STT), `TextToSpeechService` (offline `QtTextToSpeech` SAPI synthesis), and `CameraService` (QtMultimedia single-frame capture, visible active badge, vision checks, explicit external consent, and resource release).
-- `app/integrations` implements `ApplicationConnector` & `ConnectorRegistry` across `GoogleWorkspaceConnector` (Drive, Docs, Sheets, Slides, Gmail, Calendar over OAuth 2.0 PKCE + Credential Manager tokens), `MicrosoftOfficeConnector` (Word `.docx`, Excel `.xlsx`, PowerPoint `.pptx` via `python-docx`, `openpyxl`, `python-pptx` + Windows COM detection), `BrowserConnector` (Chrome, Edge, Brave, Firefox detection + ephemeral isolated sessions), `DevToolsConnector` (VS Code, Git, GitHub CLI, Windows Terminal, Python, Docker, WSL, LM Studio, Ollama), manual `InstalledAppDiscoveryService`, and `MCPClientManager` (JSON-RPC 2.0 over HTTP/stdio). Connector actions register into `ToolRegistry` via `register_connector_tools()`.
+- `app/integrations` implements `ApplicationConnector` & `ConnectorRegistry` across `GoogleWorkspaceConnector` (Drive, Docs, Sheets, Slides, Gmail, Calendar over OAuth 2.0 PKCE + Credential Manager tokens), `MicrosoftOfficeConnector` (Word `.docx`, Excel `.xlsx`, PowerPoint `.pptx` via `python-docx`, `openpyxl`, `python-pptx` + Windows COM detection), `BrowserConnector` (Chrome, Edge, Brave, Firefox detection + ephemeral isolated sessions), `DevToolsConnector` (VS Code, Git, GitHub CLI, Windows Terminal, Python, Docker, WSL, LM Studio, Ollama), manual `InstalledAppDiscoveryService`, and `MCPClientManager` (JSON-RPC 2.0 over HTTP/stdio). Discovered MCP actions register dynamically in `ToolRegistry` and execute through `BrokeredToolExecutor`; stdio tools require the shell capability in addition to integration permission.
 
 ## Personal Memory, Search, Teach Mode, Workflows & Extensions (Phase 7)
 
 - `app/memory` adds `PersonalMemoryService` (10 memory categories, short/long-term scopes, duplicate hashing, keyword + optional local HTTP embedding ranking, cloud-sharing block by default) and `UniversalSearchService` (scoped strictly to user-authorized folders, conversations, task history, workflows, apps, and connected Drive/Gmail).
 - `app/workflows` implements `TeachModeService` (visible indicator, auto-pause/exclude on protected apps and password/OTP fields, semantic step preference), `WorkflowEngine` (JSON schemas with conditions, `${var}` substitution, retries, timeouts, dry-run, pause/cancel, AI draft generation, untrusted import gate), and `AutomationSchedulerService` (local once/daily/weekly/monthly/interval schedules + loop/cooldown-protected event triggers).
-- `app/plugins` implements lazy manifest-based `PluginManager` with Orbit version compatibility checks, permission reviews, isolated subprocess workers (`shell=False`, stripped env), and `UntrustedContent(TrustSource.PLUGIN_OUTPUT)` tagging; `app/agent/profiles.py` provides 6 specialized Pop profiles on the single shared `PopAgentEngine`.
+- `app/plugins` implements lazy manifest-based `PluginManager` with Orbit version compatibility checks, permission reviews, isolated subprocess workers (`shell=False`, stripped env), and `UntrustedContent(TrustSource.PLUGIN_OUTPUT)` tagging. Discovered plugin tools execute through `BrokeredToolExecutor`; `app/agent/profiles.py` provides 6 specialized Pop profiles on the single shared `PopAgentEngine`.
 
 ## Storage & Distribution
 
 - `app/memory` (`LocalStorage`) manages per-user SQLite chat conversations, non-secret preferences, redacted `audit_events`, and `task_runs` history (without screenshots) under `%LOCALAPPDATA%\Orbit\orbit.db`.
+- Phase 8 configures SQLite WAL, `synchronous=NORMAL`, in-memory temp storage, a bounded 4 MiB page cache, and a passive WAL checkpoint/`PRAGMA optimize` on shutdown. This is a local baseline, not a substitute for end-user hardware profiling.
 - `website/` and `wrangler.jsonc` host the static landing page (Cloudflare Workers Static Assets).

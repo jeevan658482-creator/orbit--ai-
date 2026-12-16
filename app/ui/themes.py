@@ -156,12 +156,12 @@ def build_stylesheet(mode: ThemeMode) -> str:
         padding: 4px 2px;
     }}
 
-    QComboBox, QSpinBox {{
+    QComboBox, QSpinBox, QDoubleSpinBox {{
         background-color: {p.bg_elevated};
         color: {p.text_primary};
         border: 1px solid {p.border};
         border-radius: 9px;
-        padding: 5px 10px;
+        padding: 4px 10px;
         min-height: 22px;
     }}
 
@@ -209,8 +209,8 @@ def build_stylesheet(mode: ThemeMode) -> str:
     QPushButton#ToolIconButton {{
         background-color: {p.bg_elevated};
         border: 1px solid {p.border};
-        border-radius: 9px;
-        padding: 4px 9px;
+        border-radius: 8px;
+        padding: 3px 8px;
         font-size: 12px;
     }}
 
@@ -269,6 +269,38 @@ def build_stylesheet(mode: ThemeMode) -> str:
     QProgressBar::chunk {{
         background-color: {p.accent};
         border-radius: 5px;
+    }}
+
+    QTableWidget, QTextBrowser {{
+        background-color: {p.bg_surface};
+        border: 1px solid {p.border};
+        border-radius: 12px;
+        gridline-color: {p.border};
+    }}
+
+    QHeaderView::section {{
+        background-color: {p.bg_elevated};
+        color: {p.text_muted};
+        border: none;
+        padding: 5px 8px;
+        font-weight: 600;
+    }}
+
+    QMenu {{
+        background-color: {p.bg_surface};
+        color: {p.text_primary};
+        border: 1px solid {p.border};
+        border-radius: 10px;
+        padding: 4px;
+    }}
+
+    QMenu::item {{
+        padding: 6px 14px;
+        border-radius: 6px;
+    }}
+
+    QMenu::item:selected {{
+        background-color: {p.bg_elevated};
     }}
 
     QScrollArea {{
