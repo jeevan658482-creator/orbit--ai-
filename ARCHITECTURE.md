@@ -41,3 +41,7 @@ Current implementation status for Windows 10 and 11 (Phases 1–8 implemented; P
 - `app/memory` (`LocalStorage`) manages per-user SQLite chat conversations, non-secret preferences, redacted `audit_events`, and `task_runs` history (without screenshots) under `%LOCALAPPDATA%\Orbit\orbit.db`.
 - Phase 8 configures SQLite WAL, `synchronous=NORMAL`, in-memory temp storage, a bounded 4 MiB page cache, and a passive WAL checkpoint/`PRAGMA optimize` on shutdown. This is a local baseline, not a substitute for end-user hardware profiling.
 - `website/` and `wrangler.jsonc` host the static landing page (Cloudflare Workers Static Assets).
+
+## Phase 9 Windows packaging
+
+The executable loads Qt, SQLite, Playwright drivers, embedded Python themes and libraries from the sibling _internal tree. The spec generates the icon and PE metadata from project inputs. The installer writes program files under LocalAppData/Programs/Orbit and optional per-user shortcuts. The tray startup shortcut passes --mode tray. Settings and SQLite remain outside that tree across upgrades. Chats, memory, workflows, audit and tasks occupy separate logical tables in orbit.db. SQLite temporary storage uses memory and runtime scratch files use the Windows user temp directory. API keys use Windows Credential Manager. The frozen process cannot serve as an arbitrary Python worker.

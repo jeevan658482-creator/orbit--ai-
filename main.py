@@ -91,6 +91,26 @@ def launch_desktop_app(*, mode: str = "chat", enable_tray: bool = True) -> int:
         return 0
 
     controller.start(initial_mode=mode, show_on_start=(mode != "tray"))
+    if mode != "tray" and not controller.settings.selected_model:
+        from PySide6.QtWidgets import QMessageBox
+
+        welcome = QMessageBox()
+        welcome.setWindowTitle("Welcome to Orbit")
+        welcome.setText("No AI model selected. Open Settings to connect one.")
+        welcome.setInformativeText(
+            "Alt+Space opens Chat for conversation. Alt+Shift+Space opens Pop for tasks. "
+            "Ctrl+Alt+Esc stops Pop. Customize shortcuts in Settings if they conflict.\n\n"
+            "Start a local model in LM Studio or Ollama and select its server in AI settings. "
+            "For cloud AI, choose a provider and save your own key in Credential Manager "
+            "through Settings. Cloud requests leave your PC and may incur charges. "
+            "Detect models and select one.\n\n"
+            "Review Permissions before allowing actions. Sensitive access starts denied. "
+            "Use Temp for unsaved chats and manage personal memory in Settings."
+        )
+        welcome.setStandardButtons(QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel)
+        welcome.button(QMessageBox.StandardButton.Ok).setText("Open Settings")
+        welcome.accepted.connect(controller.show_settings)
+        welcome.show()
     qt_app.aboutToQuit.connect(controller.hotkey_manager.unregister_all)
     qt_app.aboutToQuit.connect(controller.single_instance.release)
     qt_app.aboutToQuit.connect(controller.context.storage.close)

@@ -2,6 +2,12 @@
 
 ## 0.1.0 (unreleased)
 
+### Phase 9 - Windows testing
+
+- Added a windowed one-directory build, per-user installer, startup opt-in, portable archive, checksums and manual Windows workflow.
+- Added model setup guidance and included the previously ignored Windows credential module in source control scope.
+- Blocked frozen plugin worker recursion and replaced live desktop capture in the permission test with synthetic RGB data.
+
 ### Phase 8 — UI Refinement, Security and Optimization
 - Refined floating Chat and desktop dot sizing/spacing, theme colors, screen-edge clamping, hover/status indication, dot-menu Emergency Stop, and the `Ctrl+K` Universal Search shortcut.
 - Hardened nested action argument validation against policy overrides, untrusted objects, and shell operators; escaped Google Drive search literals.

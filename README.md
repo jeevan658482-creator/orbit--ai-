@@ -6,7 +6,7 @@
 
 Repository: <https://github.com/jeevan658482-creator/orbit--ai->
 
-> **Phase 8 Status:** Phases 1–7 remain implemented. Phase 8 adds Lemon AI-inspired UI refinements, MCP argument and broker hardening, recursive injection checks, SQLite tuning, and expanded security/performance/UI verification. The Windows installer and public release remain planned for Phases 9–10.
+> **Phase 9 testing** - Windows x64 one-directory and per-user installer builds. See the [build guide](docs/BUILD_GUIDE.md), [installation guide](docs/INSTALLATION.md) and [limitations](docs/KNOWN_LIMITATIONS.md).
 
 ## Implemented Capabilities (Phases 1–8)
 
@@ -18,7 +18,7 @@ Repository: <https://github.com/jeevan658482-creator/orbit--ai->
 - **Settings Dashboard (`Settings -> Permissions`, `Integrations`, `Memory`)**: Permission policies (all 19 default `denied`), 8-category Integrations Dashboard, and functional **Memory**, **Workflows**, **Automations**, **Extensions** (Plugins + MCP), and **Search** panels.
 - **Phase 8 verification**: Recursive argument-boundary checks, brokered MCP tools, per-server schema validation, explicit stdio shell capability requirements, SQLite WAL/cache tuning, floating UI/dot refinement, and emergency-stop regression tests.
 
-> **Release status:** Source and automated checks are available, but there is no tested installer or published release yet. Do not treat this repository state as installer-ready.
+> **Release status** - Unsigned, internal testing only. No public release.
 
 ## Quick Start
 

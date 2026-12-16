@@ -50,5 +50,7 @@ out/
 *.exe
 *.msi
 *.spec
+!installer/Orbit.spec
+!app/security/credentials.py
 Thumbs.db
 Desktop.ini

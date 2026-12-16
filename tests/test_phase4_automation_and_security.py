@@ -397,8 +397,12 @@ class Phase4BrokerAndSecurityTests(unittest.TestCase):
             self.assertTrue(ok_app.ok, ok_app.error)
             self.assertEqual(ok_app.data[0], 4242)
 
-    @unittest.skipUnless(sys.platform == "win32", "Windows-only live running app/screen capture check.")
-    def test_screen_capture_and_vision_boundaries(self) -> None:
+    @patch("app.sensors.screen.mss.MSS")
+    def test_screen_capture_and_vision_boundaries(self, backend) -> None:
+        from types import SimpleNamespace
+        backend.return_value.__enter__.return_value.grab.return_value = SimpleNamespace(
+            rgb=bytes(64 * 64 * 3), size=(64, 64), width=64, height=64
+        )
         self.policy.set_level(Capability.SCREEN_CAPTURE, PermissionLevel.ASK_EVERY_TIME)
         self.permissions.set_approval_prompt(
             _ScriptedPrompt([ApprovalResponse(True, PermissionLevel.ASK_EVERY_TIME, True)])

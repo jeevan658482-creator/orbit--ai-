@@ -1,6 +1,6 @@
 # Orbit Development Progress
 
-Current version: `0.1.0` | Current milestone: **Phase 8 Complete (UI Refinement, Security and Optimization)**
+Current version 0.1.0 | Phase 9 internal validation. See docs/RELEASE_READINESS.md for results and remaining gates.
 
 ## Completed Phases
 
@@ -41,7 +41,7 @@ Current version: `0.1.0` | Current milestone: **Phase 8 Complete (UI Refinement,
 - **SQLite/performance baseline**: WAL mode, `synchronous=NORMAL`, in-memory temp tables, a bounded 4 MiB cache, and passive checkpoint/`PRAGMA optimize` on shutdown. Five local post-import context-start samples had a 0.0249 s mean (the first was 0.0625 s; later samples were 0.0142–0.0178 s); additional working set peaked at 1.035 MiB and new Python allocations averaged 62,798 bytes. Imports were already loaded; process CPU samples were quantized at roughly 15.6 ms, so this is not a steady-state CPU profile.
 - **Verification**: Full Windows test suite passed: 72 tests, 0 failures, 0 skips. Windows Credential Manager round-trip passed with a generated synthetic secret. CLI `--status` and `--json` smoke checks passed; no physical sensor, external service, install/upgrade, or installer test was run.
 
-## Release Readiness & Remaining Limitations (Phase 8)
+## Historical limitations at the end of Phase 8
 - **Installer not ready**: No PyInstaller/Inno Setup package, install/upgrade/uninstall validation, signing, or release checksum has been produced. Those belong to Phase 9; public distribution belongs to Phase 10.
 - **Deployment unchanged**: Website source is updated, but no Cloudflare settings, deployment configuration, or live deployment were changed. The existing Workers Static Assets configuration remains in place.
 - **External integrations**: MCP, embeddings, cloud AI, Google Workspace, and other external services remain user-configured and were not contacted during these checks; Phase 8 tests use synthetic/fake transports.

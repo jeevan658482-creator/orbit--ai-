@@ -392,6 +392,8 @@ class PluginManager:
         tool_name: str,
         arguments: Mapping[str, object],
     ) -> str:
+        if getattr(sys, "frozen", False):
+            raise SecurityBoundaryError("Python plugin workers require the source edition.")
         rel_entry = plug.manifest.worker_entrypoint.strip()
         if not rel_entry:
             raise SecurityBoundaryError("Plugin subprocess mode requires 'worker_entrypoint'.")

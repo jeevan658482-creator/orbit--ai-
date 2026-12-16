@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sys
+
 from PySide6.QtCore import Qt, QThread, Signal, Slot
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -740,9 +742,12 @@ class SettingsWindow(QDialog):
         layout = QVBoxLayout(tab)
 
         self.startup_cb = QCheckBox(
-            "Launch Orbit on Windows login (Preference only — OS startup entry deferred to Phase 9)"
+            "Launch on login (preference only). Manage actual startup in Setup or Windows Startup Apps."
         )
         self.startup_cb.setChecked(self._settings.start_on_windows_login)
+        if getattr(sys, "frozen", False):
+            self.startup_cb.setText("Manage launch on login in Setup or Windows Startup Apps")
+            self.startup_cb.setEnabled(False)
         self.startup_cb.toggled.connect(self._on_startup_toggled)
         layout.addWidget(self.startup_cb)
 

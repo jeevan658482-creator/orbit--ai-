@@ -1,6 +1,6 @@
 # Security requirements
 
-Security foundation and Phase 8 hardening have been implemented and locally verified. Installer and public-release checks remain planned for Phases 9–10.
+Phase 9 test builds are unsigned. Check the complete ZIP or installer against a trusted copy of SHA256SUMS.txt. Hashes alone cannot authenticate the publisher. Keep SmartScreen and Defender enabled. The file audit detects common key formats and private filenames but cannot certify arbitrary compressed content. Keep credentials in Windows Credential Manager. Never place secrets in endpoint URLs, chats, workflows or plugin configuration.
 
 - **Default Deny**: Every sensitive capability (`Capability`) defaults to `denied`. Missing policy, unknown tools, errors, expired session grants, missing allowlists, and unavailable approval UI fail closed.
 - **Chat Isolation**: Orbit Chat (`AssistantMode.CHAT`) has no tool executor, no sensor handles, and is rejected inside `PermissionManager.authorize` and `BrokeredToolExecutor.execute`. Never infer approval from chat text or model output.
