@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Orbit — Think with Orbit. Act with Pop. A local-first, permission-controlled Windows 10/11 desktop AI assistant.">
+  <title>Orbit — Think with Orbit. Act with Pop.</title>
+  <link rel="icon" type="image/svg+xml" href="assets/orbit-mark.svg">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="Orbit Home">
+        <img src="assets/orbit-mark.svg" alt="" width="32" height="32">
+        <span class="brand-name">Orbit</span>
+        <span class="version-pill">v0.1.0 · Phase 1</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#modes">Modes</a>
+        <a href="#security">Security</a>
+        <a href="#roadmap">Roadmap</a>
+        <a href="#download">Download</a>
+        <a href="https://github.com/jeevan658482-creator/orbit--ai-" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+      <div class="header-actions">
+        <button id="themeToggle" class="btn btn-ghost" type="button" aria-label="Toggle light or dark theme">
+          Light Theme
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="status-badge">
+            <span class="dot"></span>
+            Phase 1 Initialization · Open Architecture
+          </div>
+          <h1>Think with Orbit.<br>Act with Pop.</h1>
+          <p class="lead">
+            A local-first, permission-controlled Windows 10 &amp; 11 desktop AI assistant.
+            Instant floating conversation in <strong>Orbit Chat</strong>, bounded task execution in <strong>Pop Agent</strong>.
+          </p>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="#download">Windows Download · Coming Soon</a>
+            <a class="btn btn-secondary" href="https://github.com/jeevan658482-creator/orbit--ai-" target="_blank" rel="noopener noreferrer">View on GitHub</a>
+          </div>
+          <p class="honest-note">
+            Currently at <strong>v0.1.0 (Phase 1)</strong>: security architecture, permission manager, and project foundation are initialized. No public installer is available yet.
+          </p>
+        </div>
+
+        <div class="popup-preview" aria-label="Orbit floating interface concept preview">
+          <div class="popup-chrome">
+            <div class="popup-tabs" role="tablist" aria-label="Mode preview switcher">
+              <button class="tab-btn is-active" type="button" role="tab" aria-selected="true" data-mode="chat">
+                Orbit Chat <kbd>Alt + Space</kbd>
+              </button>
+              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-mode="pop">
+                Pop Agent <kbd>Alt + Shift + Space</kbd>
+              </button>
+            </div>
+            <span class="esc-hint">Esc to hide</span>
+          </div>
+
+          <div class="popup-body" id="modePreviewPanel">
+            <div class="preview-view" data-view="chat">
+              <div class="pill-row">
+                <span class="chip chip-safe">No computer-control privileges</span>
+                <span class="chip">Local-first · BYOK</span>
+              </div>
+              <div class="mock-bubble mock-user">Summarize our architecture boundary between Orbit Chat and Pop.</div>
+              <div class="mock-bubble mock-ai">
+                Orbit Chat handles conversation, documents, and code explanations with zero system-control tools. Only Pop can request explicit, revocable permissions for desktop actions.
+              </div>
+              <div class="mock-composer">
+                <span>Ask Orbit anything… (Planned in Phase 2–3)</span>
+                <span class="composer-tag">UI Concept</span>
+              </div>
+            </div>
+
+            <div class="preview-view is-hidden" data-view="pop">
+              <div class="pill-row">
+                <span class="chip chip-warn">Default-Deny Policy</span>
+                <span class="chip">Autonomy: Manual</span>
+              </div>
+              <div class="pop-card">
+                <div class="pop-card-row">
+                  <strong>Permission Preview Required</strong>
+                  <span class="risk-tag">Explicit Consent</span>
+                </div>
+                <p class="pop-meta">Target: Local workspace report · Destination: Local only</p>
+                <div class="pop-controls">
+                  <span class="ctrl-pill">Pause</span>
+                  <span class="ctrl-pill">Resume</span>
+                  <span class="ctrl-pill ctrl-stop">Emergency Stop</span>
+                </div>
+              </div>
+              <div class="mock-composer">
+                <span>Describe a bounded Windows task… (Planned in Phase 4–5)</span>
+                <span class="composer-tag">UI Concept</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="modes" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Two Focused Modes, Strict Separation</h2>
+          <p>Shared minimalist floating UI language with isolated capability boundaries.</p>
+        </div>
+        <div class="card-grid two-col">
+          <article class="card">
+            <div class="card-top">
+              <h3>Orbit Chat</h3>
+              <kbd>Alt + Space</kbd>
+            </div>
+            <p class="card-sub">Conversational thinking assistant — Planned for Phases 2–3</p>
+            <ul class="clean-list">
+              <li>Compact floating popup with Escape to hide and light/dark themes</li>
+              <li>Text chat, file/image attachments, code help, and document summaries</li>
+              <li>Optional screen understanding and voice with explicit consent</li>
+              <li>Local LM Studio / Ollama first, plus optional BYOK cloud providers</li>
+              <li><strong>Zero autonomous mouse, keyboard, file, or shell execution privileges</strong></li>
+            </ul>
+          </article>
+
+          <article class="card">
+            <div class="card-top">
+              <h3>Pop Agent</h3>
+              <kbd>Alt + Shift + Space</kbd>
+            </div>
+            <p class="card-sub">Permission-controlled task agent — Planned for Phases 4–6</p>
+            <ul class="clean-list">
+              <li>Step-by-step planning with live action previews and progress</li>
+              <li>Pause, resume, stop, and independent emergency kill switch</li>
+              <li>Windows UI Automation, browser sessions, and scoped app integrations</li>
+              <li>Visible camera &amp; microphone active session indicators</li>
+              <li><strong>Every sensitive action denied by default until explicitly approved</strong></li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="security" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <h2>Security &amp; Privacy by Architecture</h2>
+          <p>Implemented in Phase 1 before any runtime computer-control adapters are enabled.</p>
+        </div>
+        <div class="card-grid three-col">
+          <article class="card">
+            <h3>Default-Deny Policy</h3>
+            <p>All 18 system, file, sensor, and external capabilities default to <code>denied</code>. Missing policies, unavailable approval prompts, or audit failures fail closed.</p>
+          </article>
+          <article class="card">
+            <h3>Untrusted Data Boundaries</h3>
+            <p>Webpages, documents, plugin outputs, and model responses are tagged as untrusted data. Policy overrides and raw shell metacharacters are rejected.</p>
+          </article>
+          <article class="card">
+            <h3>Local-First &amp; Zero Lock-In</h3>
+            <p>Designed for LM Studio, Ollama, and user-provided API keys (BYOK). Credentials stay in Windows Credential Manager; browser passwords are never extracted.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="roadmap" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Transparent Roadmap</h2>
+          <p>Current milestone: <strong>0.1.0 — Phase 1</strong>. Upcoming phases ship incrementally.</p>
+        </div>
+        <div class="roadmap-list">
+          <div class="roadmap-item is-done">
+            <span class="phase-tag">Phase 1 · Complete</span>
+            <div>
+              <strong>Foundation, Security &amp; Website</strong>
+              <p>Repository structure, fail-closed permission manager, emergency stop, audit logging, threat model, and static site.</p>
+            </div>
+          </div>
+          <div class="roadmap-item">
+            <span class="phase-tag">Phases 2–3 · Planned</span>
+            <div>
+              <strong>Floating PySide6 UI &amp; Local Chat</strong>
+              <p>Lemon AI-inspired floating popup, tray &amp; conflict-checked hotkeys, LM Studio/Ollama integration, and local history.</p>
+            </div>
+          </div>
+          <div class="roadmap-item">
+            <span class="phase-tag">Phases 4–7 · Planned</span>
+            <div>
+              <strong>Pop Automation, Sensors, Integrations &amp; Workflows</strong>
+              <p>Trusted approval prompts, UI Automation, Playwright, Google Workspace &amp; Office, Teach Mode, and isolated plugins.</p>
+            </div>
+          </div>
+          <div class="roadmap-item">
+            <span class="phase-tag">Phases 8–10 · Planned</span>
+            <div>
+              <strong>Verification, Windows Installer &amp; Public Release</strong>
+              <p>Security testing, PyInstaller + Inno Setup packaging, checksums, and GitHub Releases distribution.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="download" class="section section-alt">
+      <div class="container download-box">
+        <div>
+          <h2>Download Orbit for Windows</h2>
+          <p class="lead">
+            The Windows installer (<code>0.1.0</code>+) will be published on GitHub Releases once Phases 2–9 are built and tested.
+          </p>
+          <div class="cta-row">
+            <button class="btn btn-disabled" type="button" disabled aria-disabled="true">
+              Windows Installer — Coming Soon
+            </button>
+            <a class="btn btn-secondary" href="https://github.com/jeevan658482-creator/orbit--ai-" target="_blank" rel="noopener noreferrer">
+              Follow Progress on GitHub
+            </a>
+          </div>
+        </div>
+        <div class="req-card">
+          <h3>Target System Requirements</h3>
+          <ul class="clean-list">
+            <li><strong>OS:</strong> Windows 10 or Windows 11 (64-bit, PC only)</li>
+            <li><strong>Memory:</strong> 16 GB RAM recommended</li>
+            <li><strong>Graphics:</strong> Integrated graphics supported</li>
+            <li><strong>AI Models:</strong> Local LM Studio / Ollama or BYOK API key</li>
+            <li><strong>Privileges:</strong> Standard user (no admin required by default)</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>Orbit</strong> · Think with Orbit. Act with Pop. · Version 0.1.0 (Phase 1)
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/jeevan658482-creator/orbit--ai-/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
+        <a href="https://github.com/jeevan658482-creator/orbit--ai-/blob/main/ARCHITECTURE.md" target="_blank" rel="noopener noreferrer">Architecture</a>
+        <a href="https://github.com/jeevan658482-creator/orbit--ai-/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Release Notes</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+</body>
+</html>
