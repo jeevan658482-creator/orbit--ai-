@@ -12,6 +12,8 @@ Internal testing only. No public release, download activation or paid signing. S
 - The unsigned directory totals 287,319,337 bytes. All 478 files matched the portable ZIP. File, key-pattern and local path scans passed. No separate model, user profile, database or external plugin payload was identified. Scanning is limited and cannot establish that every component is safe.
 - Microsoft Edge at 320, 390, 768, 900 and 1440 pixels passed navigation, screenshot switching, theme, FAQ, width and disabled-download checks. See the GitHub commit checks for remote build status.
 
+The first hosted run after the site redesign passed 73 of 74 tests. The website capitalization check failed and packaging was skipped. The page now uses the expected Coming Soon wording. Added checks for the existing Worker name, both disabled buttons and missing direct download links. The complete corrected local suite passed 74/74 in 54.783 seconds.
+
 ### Internal SHA-256 manifest
 
 ```

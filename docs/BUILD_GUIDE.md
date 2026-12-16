@@ -16,4 +16,4 @@ Stop on any test error. Close Orbit before cleaning. Cleaning removes generated 
 
 If script execution is restricted, leave policy intact. Run the individual build commands from the reviewed scripts in a permitted shell. Inspect build/Orbit/warn-Orbit.txt, dist/Orbit/_internal/licenses and ThirdParty.txt. Archive the entire Orbit directory. The executable requires its siblings.
 
-The Windows workflow supports manual dispatch and runs on main when its own workflow file changes in the public repository. Public validation does not upload unsigned binaries. Manual private-repository runs can retain test artifacts for three days. Review minutes, storage limits and spending controls before dispatch. Use local builds to avoid infrastructure charges.
+The Windows workflow supports manual dispatch and runs on main on changes to the app, site, tests, workflow or packaging inputs in the public repository. Public validation does not upload unsigned binaries. Manual private-repository runs can retain test artifacts for three days. Review minutes, storage limits and spending controls before dispatch. Use local builds to avoid infrastructure charges.

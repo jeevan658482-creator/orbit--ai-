@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/windows.yml']
+    paths: ['.github/workflows/windows.yml', 'website/**', 'wrangler.jsonc', 'installer/**', 'app/**', 'tests/**', 'main.py', 'requirements.txt', 'scripts/**']
 permissions:
   contents: read
 jobs:

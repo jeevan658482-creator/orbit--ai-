@@ -83,11 +83,15 @@ class ChatAndBootstrapTests(unittest.TestCase):
             self.assertTrue((REPO_ROOT / rel).exists(), f"Missing required Phase 1 path: {rel}")
 
         wrangler = json.loads((REPO_ROOT / "wrangler.jsonc").read_text(encoding="utf-8"))
+        self.assertEqual(wrangler["name"], "orbit--ai")
         self.assertEqual(wrangler["assets"]["directory"], "./website")
         self.assertEqual(wrangler["assets"]["not_found_handling"], "404-page")
 
         index_html = (REPO_ROOT / "website/index.html").read_text(encoding="utf-8")
         self.assertIn("Coming Soon", index_html)
+        for filename in ("Orbit-Setup.exe", "Orbit-Portable.zip"):
+            self.assertIn(f'<button disabled aria-label="{filename} coming soon">Coming Soon</button>', index_html)
+        self.assertNotIn("/releases/download/", index_html)
         self.assertIn("Think with Orbit", index_html)
         self.assertIn("https://github.com/jeevan658482-creator/orbit--ai-", index_html)
 
