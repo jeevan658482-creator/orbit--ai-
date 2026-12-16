@@ -1,4 +1,4 @@
-# Desktop UI (Phase 2)
+# Desktop UI, Multimedia (Audio/Camera), and Windows Text-to-Speech (Phases 2, 6)
 PySide6>=6.12.0
 
 # Safe computer control, UI automation, screen capture, and Recycle Bin (Phase 4)
@@ -10,3 +10,9 @@ send2trash>=2.2.0
 
 # Isolated browser automation (Phase 5)
 playwright>=1.66.0
+
+# Direct local Microsoft Office document generation & reading (Phase 6)
+python-docx>=1.2.0
+openpyxl>=3.1.5
+python-pptx>=1.0.2
+Pillow>=13.0.0

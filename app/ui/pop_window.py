@@ -37,12 +37,17 @@ from app.core.contracts import AssistantMode, CancellationToken, Capability, Tas
 from app.core.lifecycle import EmergencyStopController, LifecycleError, TaskLifecycleManager
 from app.memory.storage import LocalStorage
 from app.models.contracts import ModelGenerationConfig, ProviderId
+from app.models.providers import ProviderRegistry
 from app.permissions.manager import PermissionManager, PermissionPolicy
 from app.permissions.models import ApprovalResponse, AutonomyLevel, PermissionLevel, PermissionRequest
 from app.security.classification import EXPLICIT_CONFIRMATION_OPERATIONS, RiskLevel
+from app.sensors.audio import MicrophoneService
+from app.sensors.camera import CameraService, CapturedPhoto
 from app.sensors.screen import CapturedScreenshot
+from app.sensors.speech import SpeechRecognizerService, SpeechTranscriptionResult, STTBackendMode
+from app.settings.models import OrbitSettings
 from app.ui.floating_base import FloatingPopupBase
-from app.ui.workers import AgentTaskWorker, ToolExecutionWorker
+from app.ui.workers import AgentTaskWorker, SpeechTranscribeWorker, ToolExecutionWorker
 
 
 class TrustedPermissionDialog(QDialog):
@@ -250,6 +255,11 @@ class PopAgentWindow(FloatingPopupBase):
         agent_engine: PopAgentEngine | None = None,
         storage: LocalStorage | None = None,
         model_config_supplier: Callable[[], ModelGenerationConfig] | None = None,
+        microphone_service: MicrophoneService | None = None,
+        speech_service: SpeechRecognizerService | None = None,
+        camera_service: CameraService | None = None,
+        provider_registry: ProviderRegistry | None = None,
+        settings: OrbitSettings | None = None,
         always_on_top: bool = True,
         animations_enabled: bool = True,
         shortcut_label: str = "Alt+Shift+Space",
@@ -268,6 +278,13 @@ class PopAgentWindow(FloatingPopupBase):
         self._agent_engine = agent_engine
         self._storage = storage
         self._model_config_supplier = model_config_supplier
+        self._mic_service = microphone_service
+        self._speech_service = speech_service
+        self._camera_service = camera_service
+        self._provider_registry = provider_registry
+        self._settings = settings
+        self._stt_thread: QThread | None = None
+        self._stt_worker: SpeechTranscribeWorker | None = None
 
         self._current_task: TaskContract | None = None
         self._history_tasks: list[TaskContract] = []
@@ -322,6 +339,12 @@ class PopAgentWindow(FloatingPopupBase):
         self.screen_indicator = QLabel("Screen: Inactive")
         self.screen_indicator.setObjectName("StatusBadgeSafe")
 
+        self.camera_indicator = QLabel("Cam: Off")
+        self.camera_indicator.setObjectName("StatusBadgeSafe")
+
+        self.mic_indicator = QLabel("Mic: Off")
+        self.mic_indicator.setObjectName("StatusBadgeSafe")
+
         self.shortcut_hint = QLabel(shortcut_label)
         self.shortcut_hint.setObjectName("HintLabel")
 
@@ -348,6 +371,8 @@ class PopAgentWindow(FloatingPopupBase):
         header.addWidget(self.model_badge)
         header.addWidget(self.mode_badge)
         header.addWidget(self.screen_indicator)
+        header.addWidget(self.camera_indicator)
+        header.addWidget(self.mic_indicator)
         header.addWidget(self.shortcut_hint)
         header.addStretch(1)
         header.addWidget(self.pin_btn)
@@ -372,11 +397,17 @@ class PopAgentWindow(FloatingPopupBase):
         self.plan_btn.setToolTip("Generate and review task plan before execution")
         self.plan_btn.clicked.connect(self.generate_plan_for_review)
 
+        self.voice_btn = QPushButton("Voice")
+        self.voice_btn.setObjectName("ToolIconButton")
+        self.voice_btn.setToolTip("Push-to-talk voice instruction for Pop (requires Microphone permission)")
+        self.voice_btn.clicked.connect(self.toggle_voice_instruction)
+
         self.start_btn = QPushButton("Start Task")
         self.start_btn.setObjectName("PrimaryButton")
         self.start_btn.clicked.connect(self.start_task)
 
         task_layout.addWidget(self.task_input, 1)
+        task_layout.addWidget(self.voice_btn)
         task_layout.addWidget(self.plan_btn)
         task_layout.addWidget(self.start_btn)
         self.card_layout.addWidget(task_box)
@@ -523,7 +554,38 @@ class PopAgentWindow(FloatingPopupBase):
         screen_layout.addWidget(self.screen_preview_label, 1)
         self.tabs.addTab(self.screen_tab, "Screen")
 
-        # Tab 5: Permissions Summary
+        # Tab 5: Camera Preview & Capture (Phase 6)
+        self.camera_tab = QWidget()
+        cam_layout = QVBoxLayout(self.camera_tab)
+        cam_btns = QHBoxLayout()
+        self.cam_start_btn = QPushButton("Start Camera")
+        self.cam_start_btn.clicked.connect(self.start_camera_preview)
+        self.cam_capture_btn = QPushButton("Capture Image")
+        self.cam_capture_btn.clicked.connect(self.capture_camera_photo)
+        self.cam_analyze_btn = QPushButton("Analyze with Vision")
+        self.cam_analyze_btn.clicked.connect(self.analyze_captured_photo)
+        self.cam_stop_btn = QPushButton("Stop & Release")
+        self.cam_stop_btn.clicked.connect(self.stop_camera_preview)
+        for b in (self.cam_start_btn, self.cam_capture_btn, self.cam_analyze_btn, self.cam_stop_btn):
+            cam_btns.addWidget(b)
+        self.camera_meta_label = QLabel(
+            "Camera inactive (denied by default). Never activates silently or transmits photos automatically."
+        )
+        self.camera_meta_label.setWordWrap(True)
+        self.camera_preview_label = QLabel("Camera preview inactive")
+        self.camera_preview_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.camera_preview_label.setMinimumHeight(110)
+        cam_layout.addLayout(cam_btns)
+        cam_layout.addWidget(self.camera_meta_label)
+        cam_layout.addWidget(self.camera_preview_label, 1)
+        self.tabs.addTab(self.camera_tab, "Camera")
+
+        if self._mic_service is not None:
+            self._mic_service.register_indicator_listener(self._on_mic_indicator)
+        if self._camera_service is not None:
+            self._camera_service.register_indicator_listener(self._on_camera_indicator)
+
+        # Tab 6: Permissions Summary
         self.permission_panel = QWidget()
         perm_layout = QVBoxLayout(self.permission_panel)
         self.perm_summary_label = QLabel()
@@ -1061,6 +1123,7 @@ class PopAgentWindow(FloatingPopupBase):
         for t_attr, clear_fn in (
             ("_tool_thread", self._clear_tool_refs),
             ("_agent_thread", self._clear_agent_refs),
+            ("_stt_thread", self._clear_stt_refs),
         ):
             thread = getattr(self, t_attr)
             if thread is not None:
@@ -1070,6 +1133,178 @@ class PopAgentWindow(FloatingPopupBase):
                 except RuntimeError:
                     pass
                 clear_fn()
+
+    def _on_mic_indicator(self, active: bool, _rms: float) -> None:
+        if active:
+            self.mic_indicator.setText("Mic: RECORDING")
+            self.mic_indicator.setObjectName("StatusBadgeDanger")
+            self.voice_btn.setText("Stop Voice")
+        else:
+            self.mic_indicator.setText("Mic: Off")
+            self.mic_indicator.setObjectName("StatusBadgeSafe")
+            self.voice_btn.setText("Voice")
+        self.mic_indicator.style().unpolish(self.mic_indicator)
+        self.mic_indicator.style().polish(self.mic_indicator)
+
+    def _on_camera_indicator(self, active: bool, device_name: str) -> None:
+        if active:
+            self.camera_indicator.setText("Cam: ACTIVE")
+            self.camera_indicator.setObjectName("StatusBadgeDanger")
+        else:
+            self.camera_indicator.setText("Cam: Off")
+            self.camera_indicator.setObjectName("StatusBadgeSafe")
+        self.camera_indicator.style().unpolish(self.camera_indicator)
+        self.camera_indicator.style().polish(self.camera_indicator)
+
+    def toggle_voice_instruction(self) -> None:
+        if self._mic_service is None:
+            self._log_activity("Voice service is not available.")
+            return
+        if self._mic_service.is_recording:
+            wav = self._mic_service.stop_recording()
+            self._start_voice_transcription(wav)
+            return
+        try:
+            dev = self._settings.mic_device_id if self._settings else None
+            self._mic_service.select_device(dev or None)
+            self._mic_service.start_recording(
+                task_id=f"pop_voice_{uuid4().hex[:8]}",
+                session_id=self._session_id,
+            )
+            self._log_activity("Pop voice recording started (visible indicator active).")
+        except Exception as exc:
+            self._log_activity(f"Pop voice recording blocked/failed: {exc}")
+            self.current_action_label.setText(f"Action: {exc}")
+
+    def _start_voice_transcription(self, wav_bytes: bytes) -> None:
+        if self._speech_service is None:
+            self._log_activity(f"Recorded {len(wav_bytes)} WAV bytes; speech recognizer unavailable.")
+            return
+        if self._stt_thread is not None:
+            return
+        stt_mode_raw = self._settings.stt_mode if self._settings else "local_whisper_http"
+        try:
+            mode = STTBackendMode(stt_mode_raw)
+        except ValueError:
+            mode = STTBackendMode.LOCAL_WHISPER_HTTP
+        endpoint = (
+            self._settings.stt_endpoint
+            if self._settings
+            else "http://127.0.0.1:8000/v1/audio/transcriptions"
+        )
+        local_model = self._settings.stt_local_model_path if self._settings else ""
+        offline = self._settings.offline_mode if self._settings else False
+
+        thread = QThread(self)
+        worker = SpeechTranscribeWorker(
+            speech_service=self._speech_service,
+            wav_bytes=wav_bytes,
+            mode=mode,
+            local_model_path=local_model,
+            endpoint=endpoint,
+            cloud_provider=self._selected_provider_id,
+            offline_mode=offline,
+            cancellation_token=CancellationToken(f"pop_stt_{uuid4().hex[:8]}"),
+        )
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.transcription_ready.connect(self._on_voice_transcribed, Qt.ConnectionType.QueuedConnection)
+        worker.finished.connect(thread.quit)
+        worker.finished.connect(worker.deleteLater)
+        thread.finished.connect(self._clear_stt_refs, Qt.ConnectionType.QueuedConnection)
+        thread.finished.connect(thread.deleteLater)
+        self._stt_thread = thread
+        self._stt_worker = worker
+        thread.start()
+
+    @Slot(object)
+    def _on_voice_transcribed(self, result_obj: object) -> None:
+        if not isinstance(result_obj, SpeechTranscriptionResult):
+            return
+        if result_obj.ok and result_obj.text.strip():
+            self.task_input.setText(result_obj.text.strip())
+            self._log_activity(f"Transcribed Pop voice instruction via {result_obj.backend_name}.")
+        else:
+            self._log_activity(f"Pop voice transcription error: {result_obj.error or 'Empty speech'}")
+
+    @Slot()
+    def _clear_stt_refs(self) -> None:
+        self._stt_thread = None
+        self._stt_worker = None
+
+    def start_camera_preview(self) -> None:
+        if self._camera_service is None:
+            return
+        try:
+            dev = self._settings.camera_device_id if self._settings else None
+            self._camera_service.select_camera(dev or None)
+            name = self._camera_service.start_camera(
+                task_id=f"pop_cam_{uuid4().hex[:8]}",
+                session_id=self._session_id,
+                on_frame=self._on_camera_frame,
+            )
+            self.camera_meta_label.setText(f"Camera active: {name} (visible indicator on)")
+            self._log_activity(f"Camera started: {name}")
+        except Exception as exc:
+            self.camera_meta_label.setText(f"Camera blocked/unavailable: {exc}")
+            self._log_activity(f"Camera start failed: {exc}")
+
+    def capture_camera_photo(self) -> CapturedPhoto | None:
+        if self._camera_service is None:
+            return None
+        try:
+            photo = self._camera_service.capture_image(
+                task_id=f"pop_cap_{uuid4().hex[:8]}",
+                session_id=self._session_id,
+            )
+            pix = QPixmap()
+            if pix.loadFromData(photo.png_bytes, "PNG"):
+                self.camera_preview_label.setPixmap(
+                    pix.scaled(380, 170, Qt.AspectRatioMode.KeepAspectRatio)
+                )
+            self.camera_meta_label.setText(
+                f"Captured photo ({photo.width}x{photo.height}) at {photo.captured_at}"
+            )
+            self._log_activity(f"Captured single camera photo ({photo.width}x{photo.height}).")
+            return photo
+        except Exception as exc:
+            self.camera_meta_label.setText(f"Capture failed: {exc}")
+            return None
+
+    def analyze_captured_photo(self) -> None:
+        if self._camera_service is None:
+            return
+        photo = self._camera_service.last_photo
+        if photo is None:
+            self.camera_meta_label.setText("Capture an image before analyzing.")
+            return
+        cfg = self._current_model_config()
+        try:
+            ok, msg = self._camera_service.prepare_vision_analysis(
+                photo=photo,
+                model=None,
+                config=cfg,
+                task_id=f"pop_vision_{uuid4().hex[:8]}",
+                session_id=self._session_id,
+            )
+            self.camera_meta_label.setText(msg)
+            self._log_activity(msg)
+        except Exception as exc:
+            self.camera_meta_label.setText(f"Vision analysis unavailable: {exc}")
+            self._log_activity(f"Vision analysis blocked/unavailable: {exc}")
+
+    def stop_camera_preview(self) -> None:
+        if self._camera_service is not None:
+            self._camera_service.stop_camera()
+            self.camera_preview_label.setText("Camera stopped and released.")
+            self.camera_meta_label.setText("Camera stopped and resources released.")
+
+    def _on_camera_frame(self, png_bytes: bytes, _w: int, _h: int) -> None:
+        pix = QPixmap()
+        if pix.loadFromData(png_bytes, "PNG"):
+            self.camera_preview_label.setPixmap(
+                pix.scaled(380, 170, Qt.AspectRatioMode.KeepAspectRatio)
+            )
 
     def _set_screen_indicator(self, active: bool) -> None:
         if active:
@@ -1155,6 +1390,8 @@ class PopAgentWindow(FloatingPopupBase):
             self._tool_token.cancel("EMERGENCY STOP")
         self._lifecycle.trigger_emergency_stop("User triggered Emergency Stop")
         self._set_screen_indicator(False)
+        self._on_mic_indicator(False, 0.0)
+        self._on_camera_indicator(False, "")
         self._elapsed_timer.stop()
         self.current_action_label.setText("Action: EMERGENCY STOPPED")
         self.progress_bar.setRange(0, 100)

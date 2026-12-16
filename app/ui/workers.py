@@ -20,6 +20,7 @@ from app.models.contracts import (
     RequestCancelledError,
 )
 from app.models.providers import ProviderRegistry
+from app.sensors.speech import SpeechRecognizerService, SpeechTranscriptionResult, STTBackendMode
 
 
 class ChatStreamWorker(QObject):
@@ -72,6 +73,49 @@ class ChatStreamWorker(QObject):
             self.failed.emit(f"Unexpected inference error: {exc}")
         finally:
             self.finished.emit()
+
+
+class SpeechTranscribeWorker(QObject):
+    """Runs speech-to-text recognition on a background QThread without blocking UI."""
+
+    transcription_ready = Signal(object)
+    finished = Signal()
+
+    def __init__(
+        self,
+        *,
+        speech_service: SpeechRecognizerService,
+        wav_bytes: bytes,
+        mode: STTBackendMode,
+        local_model_path: str,
+        endpoint: str,
+        cloud_provider: ProviderId,
+        offline_mode: bool,
+        cancellation_token: CancellationToken,
+    ) -> None:
+        super().__init__()
+        self._speech = speech_service
+        self._wav_bytes = wav_bytes
+        self._mode = mode
+        self._local_model_path = local_model_path
+        self._endpoint = endpoint
+        self._cloud_provider = cloud_provider
+        self._offline_mode = offline_mode
+        self._token = cancellation_token
+
+    @Slot()
+    def run(self) -> None:
+        result: SpeechTranscriptionResult = self._speech.transcribe_wav(
+            self._wav_bytes,
+            mode=self._mode,
+            local_model_path=self._local_model_path,
+            endpoint=self._endpoint,
+            cloud_provider=self._cloud_provider,
+            offline_mode=self._offline_mode,
+            cancellation_token=self._token,
+        )
+        self.transcription_ready.emit(result)
+        self.finished.emit()
 
 
 class ProviderProbeWorker(QObject):
@@ -212,3 +256,46 @@ class AgentTaskWorker(QObject):
             self.run_failed.emit(str(exc))
         finally:
             self.finished.emit()
+
+
+class SpeechTranscribeWorker(QObject):
+    """Runs speech-to-text recognition on a background QThread without blocking UI."""
+
+    transcription_ready = Signal(object)
+    finished = Signal()
+
+    def __init__(
+        self,
+        *,
+        speech_service: SpeechRecognizerService,
+        wav_bytes: bytes,
+        mode: STTBackendMode,
+        local_model_path: str,
+        endpoint: str,
+        cloud_provider: ProviderId,
+        offline_mode: bool,
+        cancellation_token: CancellationToken,
+    ) -> None:
+        super().__init__()
+        self._speech = speech_service
+        self._wav_bytes = wav_bytes
+        self._mode = mode
+        self._local_model_path = local_model_path
+        self._endpoint = endpoint
+        self._cloud_provider = cloud_provider
+        self._offline_mode = offline_mode
+        self._token = cancellation_token
+
+    @Slot()
+    def run(self) -> None:
+        result: SpeechTranscriptionResult = self._speech.transcribe_wav(
+            self._wav_bytes,
+            mode=self._mode,
+            local_model_path=self._local_model_path,
+            endpoint=self._endpoint,
+            cloud_provider=self._cloud_provider,
+            offline_mode=self._offline_mode,
+            cancellation_token=self._token,
+        )
+        self.transcription_ready.emit(result)
+        self.finished.emit()

@@ -12,7 +12,6 @@ from threading import Lock
 import mss
 import mss.tools
 
-from app.agent.contracts import detect_model_capabilities
 from app.core.contracts import AssistantMode, CancellationToken, Capability
 from app.models.contracts import ModelDescriptor, ModelGenerationConfig
 from app.models.http_transport import is_loopback_url
@@ -150,6 +149,8 @@ class ScreenCaptureService:
         cancellation_token: CancellationToken | None = None,
     ) -> tuple[bool, str]:
         """Verify model vision support and explicit external upload consent before any transfer."""
+        from app.agent.contracts import detect_model_capabilities
+
         caps = detect_model_capabilities(model)
         if not caps.supports_vision:
             model_name = model.model_id if model is not None else (config.model or "none")

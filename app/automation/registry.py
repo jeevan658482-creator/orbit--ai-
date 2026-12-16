@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Callable, Mapping
+from typing import TYPE_CHECKING, Callable, Mapping
 
 from app.automation.apps_and_windows import (
     get_active_window,
@@ -22,6 +22,9 @@ from app.permissions.manager import PermissionPolicy
 from app.security.boundaries import SecurityBoundaryError
 from app.security.classification import SensitiveOperationType
 from app.sensors.screen import ScreenCaptureService
+
+if TYPE_CHECKING:
+    from app.integrations.base import ConnectorRegistry
 
 
 ToolHandler = Callable[[Mapping[str, object], CancellationToken | None], object]
@@ -81,6 +84,7 @@ def build_default_tool_registry(
     file_manager: ControlledFileManager,
     screen_service: ScreenCaptureService,
     browser_service: BrowserService | None = None,
+    connector_registry: ConnectorRegistry | None = None,
 ) -> ToolRegistry:
     """Construct the centralized Phase 4 tool registry."""
     registry = ToolRegistry()
@@ -462,4 +466,40 @@ def build_default_tool_registry(
             )
         )
 
+    if connector_registry is not None:
+        register_connector_tools(registry, connector_registry)
+
     return registry
+
+
+def register_connector_tools(
+    registry: ToolRegistry,
+    connector_registry: ConnectorRegistry,
+) -> None:
+    """Register every application connector action cleanly inside the Pop tool registry."""
+    for connector in connector_registry.all():
+        for action_spec in connector.supported_actions:
+            tool_name = action_spec.action_id
+            if registry.get(tool_name) is not None:
+                tool_name = f"{connector.connector_id}_{action_spec.action_id}"
+            sensitive = action_spec.sensitive_override
+            if sensitive is None and action_spec.requires_explicit_confirmation:
+                sensitive = SensitiveOperationType.EXTERNAL_MESSAGE
+
+            def _make_handler(conn_ref=connector, act_id=action_spec.action_id):
+                return lambda args, _t: conn_ref.execute_action(act_id, args)
+
+            registry.register(
+                ToolSpec(
+                    name=tool_name,
+                    capability=action_spec.required_capability,
+                    operation=action_spec.action_id,
+                    description=f"[{connector.app_name}] {action_spec.description}",
+                    required_args=action_spec.required_args,
+                    allowed_args=action_spec.allowed_args,
+                    default_target=connector.connector_id,
+                    timeout_seconds=action_spec.timeout_seconds,
+                    sensitive_override=sensitive,
+                    handler=_make_handler(),
+                )
+            )

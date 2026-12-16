@@ -94,6 +94,18 @@ class OrbitSettings:
 
     # Integrations & Startup (Windows startup opt-in handled carefully in later phase)
     start_on_windows_login: bool = False
+    disabled_connectors: list[str] = field(default_factory=list)
+
+    # Voice, Speech & Camera (Phase 6; all sensor permissions denied by default)
+    mic_device_id: str = ""
+    stt_mode: str = "local_whisper_http"
+    stt_endpoint: str = "http://127.0.0.1:8000/v1/audio/transcriptions"
+    stt_local_model_path: str = ""
+    tts_voice: str = ""
+    tts_rate: float = 0.0
+    tts_volume: float = 0.85
+    tts_auto_speak: bool = False
+    camera_device_id: str = ""
 
     # Memory (Phase 7)
     memory_enabled: bool = False
@@ -147,6 +159,16 @@ class OrbitSettings:
             "protected_folders": list(self.protected_folders),
             "session_ttl_seconds": self.session_ttl_seconds,
             "start_on_windows_login": self.start_on_windows_login,
+            "disabled_connectors": list(self.disabled_connectors),
+            "mic_device_id": self.mic_device_id,
+            "stt_mode": self.stt_mode,
+            "stt_endpoint": self.stt_endpoint,
+            "stt_local_model_path": self.stt_local_model_path,
+            "tts_voice": self.tts_voice,
+            "tts_rate": self.tts_rate,
+            "tts_volume": self.tts_volume,
+            "tts_auto_speak": self.tts_auto_speak,
+            "camera_device_id": self.camera_device_id,
             "memory_enabled": self.memory_enabled,
             "history_retention_days": self.history_retention_days,
             "telemetry_enabled": self.telemetry_enabled,
@@ -247,6 +269,27 @@ class OrbitSettings:
             settings.session_ttl_seconds = 1800
 
         settings.start_on_windows_login = bool(data.get("start_on_windows_login", False))
+        raw_disabled = data.get("disabled_connectors")
+        if isinstance(raw_disabled, list):
+            settings.disabled_connectors = [str(x).strip() for x in raw_disabled if str(x).strip()]
+        settings.mic_device_id = str(data.get("mic_device_id", "")).strip()
+        settings.stt_mode = str(data.get("stt_mode", "local_whisper_http")).strip() or "local_whisper_http"
+        settings.stt_endpoint = (
+            str(data.get("stt_endpoint", "http://127.0.0.1:8000/v1/audio/transcriptions")).strip()
+            or "http://127.0.0.1:8000/v1/audio/transcriptions"
+        )
+        settings.stt_local_model_path = str(data.get("stt_local_model_path", "")).strip()
+        settings.tts_voice = str(data.get("tts_voice", "")).strip()
+        try:
+            settings.tts_rate = max(-1.0, min(1.0, float(data.get("tts_rate", 0.0))))
+        except (TypeError, ValueError):
+            settings.tts_rate = 0.0
+        try:
+            settings.tts_volume = max(0.0, min(1.0, float(data.get("tts_volume", 0.85))))
+        except (TypeError, ValueError):
+            settings.tts_volume = 0.85
+        settings.tts_auto_speak = bool(data.get("tts_auto_speak", False))
+        settings.camera_device_id = str(data.get("camera_device_id", "")).strip()
         settings.memory_enabled = bool(data.get("memory_enabled", False))
         raw_days = data.get("history_retention_days", 30)
         try:

@@ -93,6 +93,11 @@ class OrbitDesktopApp(QObject):
             self.context.chat_service,
             storage=self.context.storage,
             settings=self.settings,
+            microphone_service=self.context.microphone_service,
+            speech_service=self.context.speech_service,
+            tts_service=self.context.tts_service,
+            permission_manager=self.context.permission_manager,
+            policy=self.context.policy,
         )
         self.pop_window = PopAgentWindow(
             lifecycle=self.context.lifecycle,
@@ -103,6 +108,11 @@ class OrbitDesktopApp(QObject):
             agent_engine=self.context.agent_engine,
             storage=self.context.storage,
             model_config_supplier=self.current_generation_config,
+            microphone_service=self.context.microphone_service,
+            speech_service=self.context.speech_service,
+            camera_service=self.context.camera_service,
+            provider_registry=self.context.provider_registry,
+            settings=self.settings,
             always_on_top=self.settings.always_on_top,
             animations_enabled=self.settings.animations_enabled,
             shortcut_label=self.settings.pop_shortcut,
@@ -124,6 +134,12 @@ class OrbitDesktopApp(QObject):
             storage=self.context.storage,
             provider_registry=self.context.provider_registry,
             identity=self.context.identity,
+            connector_registry=self.context.connector_registry,
+            app_discovery=self.context.app_discovery,
+            mic_service=self.context.microphone_service,
+            speech_service=self.context.speech_service,
+            tts_service=self.context.tts_service,
+            camera_service=self.context.camera_service,
         )
         self.tray = SystemTrayManager(self.icon, parent=self) if enable_tray else None
 
@@ -157,6 +173,17 @@ class OrbitDesktopApp(QObject):
         for cap in Capability:
             raw_lvl = self.settings.capability_levels.get(cap.value, PermissionLevel.DENIED.value)
             self.context.policy.set_level(cap, PermissionLevel(raw_lvl))
+        disabled = set(self.settings.disabled_connectors)
+        for conn in self.context.connector_registry.all():
+            conn.set_enabled(conn.connector_id not in disabled)
+        self.context.microphone_service.select_device(self.settings.mic_device_id or None)
+        self.context.camera_service.select_camera(self.settings.camera_device_id or None)
+        self.context.tts_service.configure(
+            voice_name=self.settings.tts_voice,
+            rate=self.settings.tts_rate,
+            volume=self.settings.tts_volume,
+        )
+        self.context.tts_service.auto_speak = self.settings.tts_auto_speak
 
     def _wire_signals(self) -> None:
         self.chat_window.open_settings_requested.connect(self.show_settings)
@@ -182,6 +209,8 @@ class OrbitDesktopApp(QObject):
         self.settings_window.animations_changed.connect(self._on_animations_changed)
         self.settings_window.shortcuts_applied.connect(self.update_shortcuts)
         self.settings_window.permissions_changed.connect(self.pop_window.sync_autonomy_from_policy)
+        self.settings_window.permissions_changed.connect(self.chat_window.refresh_sensor_states)
+        self.settings_window.permissions_changed.connect(self.settings_window.refresh_integrations_dashboard)
         self.settings_window.models_detected.connect(self._on_models_detected)
         self.settings_window.ai_settings_changed.connect(self._on_ai_settings_changed)
         self.settings_window.settings_saved.connect(self.save_settings)
@@ -343,6 +372,7 @@ class OrbitDesktopApp(QObject):
     def show_settings(self) -> None:
         self.settings_window.refresh_recent_actions()
         self.settings_window.refresh_privacy_tab()
+        self.settings_window.refresh_integrations_dashboard()
         self.settings_window.show()
         self.settings_window.raise_()
         self.settings_window.activateWindow()
@@ -374,6 +404,9 @@ class OrbitDesktopApp(QObject):
         self.hotkey_manager.unregister_all()
         self.app.removeNativeEventFilter(self._native_filter)
         self.settings_store.save(self.settings)
+        self.context.microphone_service.force_stop()
+        self.context.camera_service.stop_camera()
+        self.context.tts_service.stop()
         self.context.browser_service.close()
         self.context.storage.close()
         self.chat_window.hide()

@@ -1,6 +1,6 @@
 # Orbit Development Progress
 
-Current version: `0.1.0` | Current milestone: **Phase 5 Complete (Pop Autonomous AI Agent & Task Execution Engine)**
+Current version: `0.1.0` | Current milestone: **Phase 6 Complete (Voice, Camera and Application Integrations)**
 
 ## Completed Phases
 
@@ -24,8 +24,13 @@ Current version: `0.1.0` | Current milestone: **Phase 5 Complete (Pop Autonomous
 - **SQLite Task History (`app/memory/storage.py`)**: Persists task instructions, plans, statuses, approved/completed actions, errors, durations, and final results in `task_runs` (without screenshots).
 - **Upgraded Pop UI**: Plan review (`Plan`), autonomy selector, model badge, live step list, progress bar, elapsed timer, pause/resume/stop, expandable activity log, persisted Task History deletion, and final task summary.
 
-## Known Limitations (Phase 5)
-- **Sensors & OAuth Deferred**: Microphone, camera, and Google Workspace / Microsoft Office OAuth integrations remain unimplemented until **Phase 6**.
-- **Teach Mode & Plugins Deferred**: Reusable workflows, Teach Mode, and isolated plugin workers are deferred to **Phase 7**.
-- **Mocked Live Provider & Browser Tests**: In the sandboxed test environment, AI model planning/replanning, `Playwright` browser sessions, `Popen`, `send2trash`, and `PyAutoGUI` physical input calls were exercised with scripted/mocked adapters, while file operations (`tempfile.TemporaryDirectory()`), SQLite `task_runs`/`audit_events`, and `mss` region capture ran against real local OS/filesystem APIs.
-- **Playwright Browser Binary**: `playwright` Python package (`1.66.0`) is installed without downloading extra Chromium binaries automatically; live browser sessions use installed Microsoft Edge (`msedge`) or Chrome channels when available.
+### Phase 6: Voice, Camera and Application Integrations
+- **Sensors & Speech (`app/sensors/`)**: Permission-gated `MicrophoneService` (push-to-talk + RMS level indicator + WAV output), `SpeechRecognizerService` (local Whisper HTTP, optional local `faster-whisper` without auto-downloads, explicitly consented BYOK cloud STT), `TextToSpeechService` (offline Windows `QtTextToSpeech`), and `CameraService` (device detection, preview, single-frame capture, visible active indicator, vision verification, and immediate resource release).
+- **Connectors & App Discovery (`app/integrations/`)**: Universal `ApplicationConnector` / `ConnectorRegistry` covering `GoogleWorkspaceConnector` (OAuth 2.0 PKCE for Drive, Docs, Sheets, Slides, Gmail, Calendar), `MicrosoftOfficeConnector` (`.docx`/`.xlsx`/`.pptx` generation/editing + Windows Office detection), `BrowserConnector` (Chrome/Edge/Brave/Firefox detection + ephemeral isolated operations + CAPTCHA/auth gate protection), `DevToolsConnector` (VS Code, Git, GitHub CLI, Windows Terminal, Python, Docker, WSL, LM Studio, Ollama), and manual `InstalledAppDiscoveryService`.
+- **UI & Pop Wiring**: All connectors registered in `ToolRegistry` (`71` total tools); functional 8-category `IntegrationsDashboardWidget` in Settings; Push-to-Talk + TTS in Orbit Chat; Voice + Camera tabs/indicators in Pop Agent.
+
+## Known Limitations & Environment Notes (Phase 6)
+- **Teach Mode & Plugins Deferred**: Reusable workflows, Teach Mode, and isolated plugin workers remain deferred to **Phase 7**.
+- **Voice & Camera Hardware Verification**: Real hardware enumeration ran via `PySide6.QtMultimedia` (`2` audio inputs and `0` video inputs detected on this workstation) and `PySide6.QtTextToSpeech` (`3` offline Windows voices detected); audio capture, STT transcription, and camera frame capture in automated tests used synthetic backends and mocked HTTP servers where physical camera/cloud endpoints were absent.
+- **Cloud OAuth & Remote APIs**: Google Workspace OAuth 2.0 PKCE flows and Drive/Docs/Gmail REST actions were verified against scripted mock HTTP transports (`InMemoryCredentialStore` inside sandbox; real Credential Manager writes are blocked in the sandbox by `WinError 5`); live Google Cloud Workspace credentials require user OAuth client setup per [docs/GOOGLE_SETUP.md](docs/GOOGLE_SETUP.md).
+- **Local Office & Dev Tools**: Real local OpenXML generation/editing (`.docx`, `.xlsx`, `.pptx`) and `git init`/`git status` ran on disk inside isolated temporary directories; desktop Microsoft Office COM and Chrome/Edge/Brave/Firefox profile credentials are never accessed or required.

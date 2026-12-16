@@ -27,6 +27,8 @@ from PySide6.QtWidgets import (
 
 from app.core.contracts import AppIdentity, Capability
 from app.hotkeys.win32_hotkeys import GlobalHotkeyManager
+from app.integrations.base import ConnectorRegistry
+from app.integrations.discovery import InstalledAppDiscoveryService
 from app.memory.storage import LocalStorage
 from app.models.contracts import (
     ConnectionTestResult,
@@ -39,6 +41,10 @@ from app.permissions.manager import PermissionManager, PermissionPolicy
 from app.permissions.models import AutonomyLevel, PermissionLevel
 from app.security.audit import InMemoryAuditSink
 from app.security.credentials import CredentialStoreError
+from app.sensors.audio import MicrophoneService
+from app.sensors.camera import CameraService
+from app.sensors.speech import SpeechRecognizerService
+from app.sensors.tts import TextToSpeechService
 from app.settings.models import (
     DEFAULT_CHAT_SHORTCUT,
     DEFAULT_EMERGENCY_STOP_SHORTCUT,
@@ -46,6 +52,7 @@ from app.settings.models import (
     OrbitSettings,
     ThemeMode,
 )
+from app.ui.integrations_panel import IntegrationsDashboardWidget
 from app.ui.workers import ProviderProbeWorker
 
 
@@ -73,6 +80,12 @@ class SettingsWindow(QDialog):
         storage: LocalStorage,
         provider_registry: ProviderRegistry,
         identity: AppIdentity,
+        connector_registry: ConnectorRegistry | None = None,
+        app_discovery: InstalledAppDiscoveryService | None = None,
+        mic_service: MicrophoneService | None = None,
+        speech_service: SpeechRecognizerService | None = None,
+        tts_service: TextToSpeechService | None = None,
+        camera_service: CameraService | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -84,6 +97,12 @@ class SettingsWindow(QDialog):
         self._storage = storage
         self._registry = provider_registry
         self._identity = identity
+        self._connector_registry = connector_registry
+        self._app_discovery = app_discovery
+        self._mic_service = mic_service
+        self._speech_service = speech_service
+        self._tts_service = tts_service
+        self._camera_service = camera_service
         self._capability_combos: dict[Capability, QComboBox] = {}
         self._detected_models: list[ModelDescriptor] = []
         self._probe_thread: QThread | None = None
@@ -100,7 +119,7 @@ class SettingsWindow(QDialog):
         header = QHBoxLayout()
         title = QLabel("Orbit Settings")
         title.setObjectName("TitleLabel")
-        subtitle = QLabel("Phase 4 · Permission Dashboard & Local-First AI")
+        subtitle = QLabel("Phase 6 · Voice, Camera, Integrations & Local-First AI")
         subtitle.setObjectName("SubtitleLabel")
         header.addWidget(title)
         header.addStretch(1)
@@ -705,17 +724,30 @@ class SettingsWindow(QDialog):
         self.startup_cb.toggled.connect(self._on_startup_toggled)
         layout.addWidget(self.startup_cb)
 
-        list_label = QLabel(
-            "Planned Application Integrations (Phase 6 — Scoped OAuth & native APIs; no secret extraction):\n"
-            "• Google Workspace: Docs, Sheets, Slides, Drive, Gmail, Calendar (Not connected)\n"
-            "• Microsoft Office: Word, Excel, PowerPoint (Not connected)\n"
-            "• Developer Tools: VS Code, GitHub, Git, Python, Docker, Windows Terminal, LM Studio, Ollama\n"
-            "• Browsers: Chrome, Edge, Brave, Firefox via isolated Playwright sessions (Not connected)"
+        self.integrations_panel = IntegrationsDashboardWidget(
+            settings=self._settings,
+            policy=self._policy,
+            connector_registry=self._connector_registry,
+            app_discovery=self._app_discovery,
+            mic_service=self._mic_service,
+            speech_service=self._speech_service,
+            tts_service=self._tts_service,
+            camera_service=self._camera_service,
         )
-        list_label.setWordWrap(True)
-        layout.addWidget(list_label)
-        layout.addStretch(1)
+        self.integrations_panel.settings_changed.connect(self.settings_saved.emit)
+        self.integrations_panel.status_message.connect(self._set_footer_status)
+        self.integrations_panel.open_ai_tab_requested.connect(lambda: self.tabs.setCurrentIndex(2))
+        layout.addWidget(self.integrations_panel, 1)
         return tab
+
+    @Slot(str)
+    def _set_footer_status(self, text: str) -> None:
+        if hasattr(self, "footer_status"):
+            self.footer_status.setText(text)
+
+    def refresh_integrations_dashboard(self) -> None:
+        if hasattr(self, "integrations_panel"):
+            self.integrations_panel.refresh_all()
 
     def _build_memory_tab(self) -> QWidget:
         tab = QWidget()

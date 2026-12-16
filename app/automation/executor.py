@@ -63,7 +63,22 @@ class BrokeredToolExecutor:
         return self._registry
 
     def _resolve_target(self, spec: ToolSpec, args: Mapping[str, object]) -> str:
-        for key in ("path", "target", "source_path", "title_query", "url", "selector"):
+        for key in (
+            "path",
+            "local_path",
+            "project_path",
+            "destination_path",
+            "file_path",
+            "document_id",
+            "spreadsheet_id",
+            "presentation_id",
+            "to",
+            "target",
+            "source_path",
+            "title_query",
+            "url",
+            "selector",
+        ):
             if key in args and args[key] is not None and str(args[key]).strip():
                 return str(args[key]).strip()
         if "x" in args and "y" in args:

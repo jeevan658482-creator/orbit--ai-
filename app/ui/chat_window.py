@@ -27,13 +27,18 @@ from PySide6.QtWidgets import (
 )
 
 from app.chat.interface import ChatMessage, ChatService
-from app.core.contracts import CancellationToken
+from app.core.contracts import AssistantMode, CancellationToken, Capability
 from app.memory.storage import LocalStorage, summarize_title
 from app.models.contracts import ModelDescriptor, ModelGenerationConfig, ProviderId
+from app.permissions.manager import PermissionManager, PermissionPolicy
+from app.permissions.models import PermissionLevel
+from app.sensors.audio import MicrophoneService
+from app.sensors.speech import SpeechRecognizerService, SpeechTranscriptionResult, STTBackendMode
+from app.sensors.tts import TextToSpeechService
 from app.settings.models import OrbitSettings, ThemeMode
 from app.ui.floating_base import FloatingPopupBase
 from app.ui.markdown_render import render_conversation_html
-from app.ui.workers import ChatStreamWorker
+from app.ui.workers import ChatStreamWorker, SpeechTranscribeWorker
 
 
 class _ComposerReturnFilter(QObject):
@@ -71,6 +76,11 @@ class OrbitChatWindow(FloatingPopupBase):
         *,
         storage: LocalStorage,
         settings: OrbitSettings,
+        microphone_service: MicrophoneService | None = None,
+        speech_service: SpeechRecognizerService | None = None,
+        tts_service: TextToSpeechService | None = None,
+        permission_manager: PermissionManager | None = None,
+        policy: PermissionPolicy | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(
@@ -81,6 +91,13 @@ class OrbitChatWindow(FloatingPopupBase):
         self._chat_service = chat_service
         self._storage = storage
         self._settings = settings
+        self._mic_service = microphone_service
+        self._speech_service = speech_service
+        self._tts_service = tts_service
+        self._permission_manager = permission_manager
+        self._policy = policy
+        self._stt_thread: QThread | None = None
+        self._stt_worker: SpeechTranscribeWorker | None = None
 
         self._conversation_id: str | None = None
         self._turns: list[tuple[str, str]] = []
@@ -216,6 +233,25 @@ class OrbitChatWindow(FloatingPopupBase):
         self.clear_chat_btn.setObjectName("ToolIconButton")
         self.clear_chat_btn.clicked.connect(self.clear_current_chat)
 
+        self.speak_btn = QPushButton("Speak")
+        self.speak_btn.setObjectName("ToolIconButton")
+        self.speak_btn.setToolTip("Read the last Orbit response aloud using offline Windows TTS")
+        self.speak_btn.clicked.connect(self.speak_last_response)
+
+        self.stop_voice_btn = QPushButton("Stop Voice")
+        self.stop_voice_btn.setObjectName("ToolIconButton")
+        self.stop_voice_btn.setToolTip("Stop active TTS playback")
+        self.stop_voice_btn.clicked.connect(self.stop_voice_output)
+
+        self.mic_indicator = QLabel("Mic: Recording")
+        self.mic_indicator.setObjectName("StatusBadgeDanger")
+        self.mic_indicator.setVisible(False)
+
+        self.mic_level_bar = QProgressBar()
+        self.mic_level_bar.setRange(0, 100)
+        self.mic_level_bar.setFixedWidth(70)
+        self.mic_level_bar.setVisible(False)
+
         self.loading_bar = QProgressBar()
         self.loading_bar.setRange(0, 0)
         self.loading_bar.setFixedWidth(96)
@@ -229,7 +265,11 @@ class OrbitChatWindow(FloatingPopupBase):
         self.chat_actions_bar.addWidget(self.copy_btn)
         self.chat_actions_bar.addWidget(self.regen_btn)
         self.chat_actions_bar.addWidget(self.clear_chat_btn)
+        self.chat_actions_bar.addWidget(self.speak_btn)
+        self.chat_actions_bar.addWidget(self.stop_voice_btn)
         self.chat_actions_bar.addStretch(1)
+        self.chat_actions_bar.addWidget(self.mic_indicator)
+        self.chat_actions_bar.addWidget(self.mic_level_bar)
         self.chat_actions_bar.addWidget(self.loading_bar)
         self.chat_actions_bar.addWidget(self.stop_btn)
         self.card_layout.addLayout(self.chat_actions_bar)
@@ -261,8 +301,11 @@ class OrbitChatWindow(FloatingPopupBase):
 
         self.mic_btn = QPushButton("Mic (Off)")
         self.mic_btn.setObjectName("ToolIconButton")
-        self.mic_btn.setToolTip("Voice input denied by default (Phase 6)")
+        self.mic_btn.setToolTip("Push-to-talk voice input (requires Microphone permission)")
         self.mic_btn.clicked.connect(self.handle_mic_clicked)
+        if self._mic_service is not None:
+            self._mic_service.register_indicator_listener(self._on_mic_indicator_changed)
+        self.refresh_sensor_states()
 
         self.screen_btn = QPushButton("Screen (Off)")
         self.screen_btn.setObjectName("ToolIconButton")
@@ -622,6 +665,8 @@ class OrbitChatWindow(FloatingPopupBase):
         self._rerender_conversation()
         self.refresh_history_list()
         self._set_generating_state(False, self._default_status_text())
+        if text and self._tts_service is not None and self._tts_service.auto_speak:
+            self._tts_service.speak(text)
 
     @Slot(str)
     def _on_stream_cancelled(self, partial_text: str) -> None:
@@ -665,6 +710,53 @@ class OrbitChatWindow(FloatingPopupBase):
             except RuntimeError:
                 pass
             self._clear_worker_refs()
+        stt_thread = self._stt_thread
+        if stt_thread is not None:
+            try:
+                stt_thread.quit()
+                stt_thread.wait(timeout_ms)
+            except RuntimeError:
+                pass
+            self._clear_stt_refs()
+
+    def refresh_sensor_states(self) -> None:
+        if self._mic_service is not None and self._mic_service.is_recording:
+            self.mic_btn.setText("Stop Mic")
+            self.mic_indicator.setVisible(True)
+            self.mic_level_bar.setVisible(True)
+            return
+        self.mic_indicator.setVisible(False)
+        self.mic_level_bar.setVisible(False)
+        if self._policy is not None and self._policy.get_level(Capability.MICROPHONE) != PermissionLevel.DENIED:
+            self.mic_btn.setText("Mic (Ready)")
+        else:
+            self.mic_btn.setText("Mic (Off)")
+
+    def _on_mic_indicator_changed(self, active: bool, rms: float) -> None:
+        self.mic_indicator.setVisible(active)
+        self.mic_level_bar.setVisible(active)
+        if active:
+            self.mic_level_bar.setValue(min(100, int(rms * 250)))
+            self.mic_btn.setText("Stop Mic")
+        else:
+            self.mic_level_bar.setValue(0)
+            self.refresh_sensor_states()
+
+    def speak_last_response(self) -> None:
+        if self._tts_service is None:
+            self.status_label.setText("Text-to-speech service is unavailable.")
+            return
+        for role, content in reversed(self._turns):
+            if role == "assistant":
+                if self._tts_service.speak(content):
+                    self.status_label.setText("Speaking last Orbit response (offline Windows TTS).")
+                return
+        self.status_label.setText("No assistant response to read aloud.")
+
+    def stop_voice_output(self) -> None:
+        if self._tts_service is not None:
+            self._tts_service.stop()
+            self.status_label.setText("Voice playback stopped.")
 
     def copy_last_response(self) -> None:
         for role, content in reversed(self._turns):
@@ -690,9 +782,86 @@ class OrbitChatWindow(FloatingPopupBase):
             self.status_label.setText("No file selected.")
 
     def handle_mic_clicked(self) -> None:
-        self.status_label.setText(
-            "Microphone is denied by default and unimplemented in Phase 3 (planned Phase 6)."
+        if self._mic_service is None or self._policy is None:
+            self.status_label.setText(
+                "Microphone is denied by default. Configure permissions in Settings."
+            )
+            return
+        if self._policy.get_level(Capability.MICROPHONE) == PermissionLevel.DENIED:
+            self.status_label.setText(
+                "Microphone is denied by default. Grant Microphone permission in Settings → Permissions."
+            )
+            self.refresh_sensor_states()
+            return
+        if self._mic_service.is_recording:
+            wav_bytes = self._mic_service.stop_recording()
+            self.refresh_sensor_states()
+            self._start_voice_transcription(wav_bytes)
+            return
+        try:
+            self._mic_service.select_device(self._settings.mic_device_id or None)
+            self._mic_service.start_recording(
+                task_id=f"chat_mic_{uuid4().hex[:8]}",
+                session_id="orbit_chat_voice",
+            )
+            self.refresh_sensor_states()
+            self.status_label.setText("Microphone recording active (Push-to-Talk). Click Stop Mic to transcribe.")
+        except Exception as exc:
+            self.refresh_sensor_states()
+            self.status_label.setText(f"Microphone blocked/unavailable: {exc}")
+
+    def _start_voice_transcription(self, wav_bytes: bytes) -> None:
+        if self._speech_service is None:
+            self.status_label.setText(f"Captured {len(wav_bytes)} WAV bytes (STT service unavailable).")
+            return
+        if self._stt_thread is not None:
+            self.status_label.setText("Speech transcription already in progress…")
+            return
+        try:
+            mode = STTBackendMode(self._settings.stt_mode)
+        except ValueError:
+            mode = STTBackendMode.LOCAL_WHISPER_HTTP
+
+        token = CancellationToken(f"stt_{uuid4().hex[:8]}")
+        thread = QThread(self)
+        worker = SpeechTranscribeWorker(
+            speech_service=self._speech_service,
+            wav_bytes=wav_bytes,
+            mode=mode,
+            local_model_path=self._settings.stt_local_model_path,
+            endpoint=self._settings.stt_endpoint,
+            cloud_provider=ProviderId.OPENAI,
+            offline_mode=self._settings.offline_mode,
+            cancellation_token=token,
         )
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.transcription_ready.connect(self._on_voice_transcribed, Qt.ConnectionType.QueuedConnection)
+        worker.finished.connect(thread.quit)
+        worker.finished.connect(worker.deleteLater)
+        thread.finished.connect(self._clear_stt_refs, Qt.ConnectionType.QueuedConnection)
+        thread.finished.connect(thread.deleteLater)
+        self._stt_thread = thread
+        self._stt_worker = worker
+        self.status_label.setText("Transcribing voice instruction…")
+        thread.start()
+
+    @Slot(object)
+    def _on_voice_transcribed(self, result_obj: object) -> None:
+        if not isinstance(result_obj, SpeechTranscriptionResult):
+            return
+        if result_obj.ok and result_obj.text.strip():
+            existing = self.input_box.toPlainText().strip()
+            combined = f"{existing} {result_obj.text.strip()}".strip() if existing else result_obj.text.strip()
+            self.input_box.setPlainText(combined)
+            self.status_label.setText(f"Voice transcribed ({result_obj.backend_name}); review and press Enter.")
+        else:
+            self.status_label.setText(f"Voice transcription note: {result_obj.error or 'Empty speech'}")
+
+    @Slot()
+    def _clear_stt_refs(self) -> None:
+        self._stt_thread = None
+        self._stt_worker = None
 
     def handle_screen_clicked(self) -> None:
         self.status_label.setText(
