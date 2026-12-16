@@ -61,7 +61,10 @@ class PermissionAndSecurityTests(unittest.TestCase):
         self.audit = AuditLogger(self.sink)
         self.emergency_stop = EmergencyStopController()
         self.lifecycle = TaskLifecycleManager(self.emergency_stop)
-        self.policy = PermissionPolicy(autonomy_level=AutonomyLevel.MANUAL)
+        self.policy = PermissionPolicy(
+            autonomy_level=AutonomyLevel.MANUAL,
+            allowed_directories=["C:/Users/TestUser/Documents"],
+        )
         self.manager = PermissionManager(
             policy=self.policy,
             audit_logger=self.audit,

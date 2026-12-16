@@ -48,6 +48,7 @@ class Capability(str, Enum):
     SHELL_COMMAND = "shell_command"
     SYSTEM_SETTINGS = "system_settings"
     NETWORK_REQUEST = "network_request"
+    EXTERNAL_INTEGRATIONS = "external_integrations"
     EXTERNAL_SEND = "external_send"
     SOFTWARE_INSTALL = "software_install"
     PAYMENT_ACTION = "payment_action"

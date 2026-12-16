@@ -123,6 +123,20 @@ class LocalStorage:
                     value TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS audit_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp TEXT NOT NULL,
+                    task_id TEXT NOT NULL,
+                    capability TEXT NOT NULL,
+                    redacted_target TEXT NOT NULL,
+                    decision TEXT NOT NULL,
+                    result TEXT NOT NULL,
+                    actor TEXT NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_audit_events_id
+                    ON audit_events(id DESC);
                 """
             )
             self._conn.commit()
@@ -343,6 +357,72 @@ class LocalStorage:
             return json.loads(row["value"])
         except json.JSONDecodeError:
             return default
+
+    def append_audit_event(
+        self,
+        *,
+        timestamp: str,
+        task_id: str,
+        capability: str,
+        redacted_target: str,
+        decision: str,
+        result: str,
+        actor: str,
+        max_rows: int = 2000,
+    ) -> None:
+        with self._lock:
+            if self._closed:
+                return
+            self._conn.execute(
+                """
+                INSERT INTO audit_events (timestamp, task_id, capability, redacted_target, decision, result, actor)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (timestamp, task_id, capability, redacted_target, decision, result, actor),
+            )
+            self._conn.execute(
+                """
+                DELETE FROM audit_events
+                WHERE id NOT IN (
+                    SELECT id FROM audit_events ORDER BY id DESC LIMIT ?
+                )
+                """,
+                (max(10, int(max_rows)),),
+            )
+            self._conn.commit()
+
+    def list_audit_events(self, limit: int = 100) -> list[dict[str, str]]:
+        with self._lock:
+            if self._closed:
+                return []
+            rows = self._conn.execute(
+                """
+                SELECT timestamp, task_id, capability, redacted_target, decision, result, actor
+                FROM audit_events
+                ORDER BY id DESC
+                LIMIT ?
+                """,
+                (max(1, int(limit)),),
+            ).fetchall()
+        return [
+            {
+                "timestamp": r["timestamp"],
+                "task_id": r["task_id"],
+                "capability": r["capability"],
+                "redacted_target": r["redacted_target"],
+                "decision": r["decision"],
+                "result": r["result"],
+                "actor": r["actor"],
+            }
+            for r in rows
+        ]
+
+    def clear_audit_events(self) -> None:
+        with self._lock:
+            if self._closed:
+                return
+            self._conn.execute("DELETE FROM audit_events")
+            self._conn.commit()
 
     def close(self) -> None:
         with self._lock:

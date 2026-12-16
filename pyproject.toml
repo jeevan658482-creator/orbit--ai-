@@ -5,4 +5,9 @@ description = "Think with Orbit. Act with Pop."
 requires-python = ">=3.11"
 dependencies = [
     "PySide6>=6.12.0",
+    "mss>=10.2.0",
+    "PyAutoGUI>=0.9.54",
+    "pywinauto>=0.6.9",
+    "pywin32>=312",
+    "send2trash>=2.2.0",
 ]

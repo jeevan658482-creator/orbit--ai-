@@ -6,6 +6,7 @@ from app.settings.models import (
     DEFAULT_POP_SHORTCUT,
     OrbitSettings,
     ThemeMode,
+    default_authorized_apps,
     default_capability_settings,
 )
 from app.settings.store import SettingsStore, default_settings_path
@@ -17,6 +18,7 @@ __all__ = [
     "OrbitSettings",
     "SettingsStore",
     "ThemeMode",
+    "default_authorized_apps",
     "default_capability_settings",
     "default_settings_path",
 ]

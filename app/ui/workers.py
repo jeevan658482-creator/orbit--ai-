@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Sequence
+from typing import Mapping, Sequence
 
 from PySide6.QtCore import QObject, Signal, Slot
 
+from app.automation.executor import BrokeredToolExecutor, ToolExecutionResult
 from app.chat.interface import ChatMessage, ChatService
-from app.core.contracts import CancellationToken
+from app.core.contracts import AssistantMode, CancellationToken
 from app.models.contracts import (
     AIProviderError,
     ModelGenerationConfig,
@@ -88,4 +89,42 @@ class ProviderProbeWorker(QObject):
     def run(self) -> None:
         result = self._registry.test_connection(self._config)
         self.probe_completed.emit(result)
+        self.finished.emit()
+
+
+class ToolExecutionWorker(QObject):
+    """Executes a single manually triggered Phase 4 tool on a background QThread."""
+
+    execution_completed = Signal(object)
+    finished = Signal()
+
+    def __init__(
+        self,
+        *,
+        executor: BrokeredToolExecutor,
+        tool_name: str,
+        arguments: Mapping[str, object],
+        task_id: str,
+        session_id: str,
+        cancellation_token: CancellationToken,
+    ) -> None:
+        super().__init__()
+        self._executor = executor
+        self._tool_name = tool_name
+        self._arguments = dict(arguments)
+        self._task_id = task_id
+        self._session_id = session_id
+        self._token = cancellation_token
+
+    @Slot()
+    def run(self) -> None:
+        result: ToolExecutionResult = self._executor.execute(
+            mode=AssistantMode.POP,
+            tool_name=self._tool_name,
+            arguments=self._arguments,
+            task_id=self._task_id,
+            session_id=self._session_id,
+            cancellation_token=self._token,
+        )
+        self.execution_completed.emit(result)
         self.finished.emit()

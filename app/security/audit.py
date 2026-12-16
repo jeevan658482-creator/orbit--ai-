@@ -74,6 +74,44 @@ class InMemoryAuditSink:
         with self._lock:
             return list(self._events)
 
+    def clear(self) -> None:
+        with self._lock:
+            self._events.clear()
+
+
+class SqliteAuditSink:
+    """Persists redacted AuditEvents to LocalStorage SQLite table."""
+
+    def __init__(self, storage: object, max_rows: int = 2000) -> None:
+        self._storage = storage
+        self._max_rows = max_rows
+
+    def write(self, event: AuditEvent) -> None:
+        try:
+            self._storage.append_audit_event(  # type: ignore[attr-defined]
+                timestamp=event.timestamp,
+                task_id=event.task_id,
+                capability=event.capability,
+                redacted_target=event.redacted_target,
+                decision=event.decision.value,
+                result=event.result,
+                actor=event.actor,
+                max_rows=self._max_rows,
+            )
+        except Exception as exc:
+            raise AuditStorageError(f"SQLite audit write failed: {exc}") from exc
+
+
+class CompositeAuditSink:
+    """Writes every audit event to multiple sinks, failing closed if any fails."""
+
+    def __init__(self, *sinks: AuditSink) -> None:
+        self._sinks = list(sinks)
+
+    def write(self, event: AuditEvent) -> None:
+        for sink in self._sinks:
+            sink.write(event)
+
 
 class JsonlAuditSink:
     """Append-only local JSONL audit sink with bounded file line retention."""

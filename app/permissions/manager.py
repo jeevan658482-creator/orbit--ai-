@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from threading import Lock
 from typing import Protocol
 
@@ -18,8 +18,9 @@ from app.permissions.models import (
 )
 from app.security.audit import AuditDecision, AuditLogger, AuditStorageError
 from app.security.boundaries import (
-    ProtectedPathGuard,
     PromptInjectionGuard,
+    ProtectedAppGuard,
+    ProtectedPathGuard,
     SecurityBoundaryError,
 )
 
@@ -45,9 +46,19 @@ class PermissionPolicy:
         autonomy_level: AutonomyLevel = AutonomyLevel.MANUAL,
         dry_run: bool = False,
         capability_levels: dict[Capability, PermissionLevel] | None = None,
+        session_ttl_seconds: int = 1800,
+        allowed_directories: list[str] | None = None,
+        protected_folders: list[str] | None = None,
+        authorized_apps: list[str] | None = None,
+        protected_apps: list[str] | None = None,
     ) -> None:
         self.autonomy_level = autonomy_level
         self.dry_run = dry_run
+        self.session_ttl_seconds = max(5, int(session_ttl_seconds))
+        self.allowed_directories: list[str] = list(allowed_directories or [])
+        self.protected_folders: list[str] = list(protected_folders or [])
+        self.authorized_apps: list[str] = list(authorized_apps or [])
+        self.protected_apps: list[str] = list(protected_apps or [])
         self._levels = default_capability_policy()
         if capability_levels:
             for cap, level in capability_levels.items():
@@ -93,6 +104,10 @@ class PermissionManager:
         self._bound_tokens: dict[str, list[CancellationToken]] = {}
         self._lock = Lock()
 
+    @property
+    def policy(self) -> PermissionPolicy:
+        return self._policy
+
     def set_approval_prompt(self, approval_prompt: ApprovalPrompt | None) -> None:
         with self._lock:
             self._approval_prompt = approval_prompt
@@ -101,6 +116,18 @@ class PermissionManager:
         """Associate a task cancellation token with a session so revocation stops work."""
         with self._lock:
             self._bound_tokens.setdefault(session_id, []).append(token)
+
+    def active_grants(self) -> list[PermissionGrant]:
+        """Return currently valid (unrevoked, unexpired, unused) grants."""
+        now = datetime.now(timezone.utc)
+        with self._lock:
+            return [
+                g
+                for g in self._grants.values()
+                if not g.revoked
+                and not (g.one_use and g.used)
+                and not (g.expires_at is not None and g.expires_at <= now)
+            ]
 
     def _audit_or_deny(
         self,
@@ -153,6 +180,31 @@ class PermissionManager:
             dry_run=self._policy.dry_run,
         )
 
+    def _validate_target_boundaries(self, request: PermissionRequest) -> None:
+        PromptInjectionGuard.validate_action_arguments(request.arguments)
+        if request.capability in _PATH_CAPABILITIES:
+            ProtectedPathGuard.validate_allowed_path(
+                request.action_preview.target,
+                allowed_directories=self._policy.allowed_directories,
+                extra_protected_folders=self._policy.protected_folders,
+            )
+        if request.capability == Capability.APP_CONTROL and request.action_preview.operation == "open_application":
+            ProtectedAppGuard.validate_app_target(
+                request.action_preview.target,
+                authorized_apps=self._policy.authorized_apps,
+                extra_protected_apps=self._policy.protected_apps,
+            )
+        elif request.capability == Capability.APP_CONTROL and request.action_preview.target not in {
+            "running_apps",
+            "installed_apps",
+            "active_window",
+        }:
+            ProtectedAppGuard.validate_app_target(
+                request.action_preview.target,
+                authorized_apps=None,
+                extra_protected_apps=self._policy.protected_apps,
+            )
+
     def authorize(
         self,
         request: PermissionRequest,
@@ -189,9 +241,7 @@ class PermissionManager:
             )
 
         try:
-            PromptInjectionGuard.validate_action_arguments(request.arguments)
-            if request.capability in _PATH_CAPABILITIES:
-                ProtectedPathGuard.validate_path(request.action_preview.target)
+            self._validate_target_boundaries(request)
         except SecurityBoundaryError as exc:
             return self._deny(request, str(exc), decision=AuditDecision.BLOCKED)
 
@@ -221,6 +271,18 @@ class PermissionManager:
             or request.action_preview.requires_explicit_confirmation
         )
 
+        # Even if action_preview defaults to requires_explicit_confirmation (HIGH risk),
+        # session/always grants apply unless it is a CRITICAL explicit-only operation
+        # or policy is ASK_EVERY_TIME.
+        from app.security.classification import EXPLICIT_CONFIRMATION_OPERATIONS, RiskLevel
+
+        strict_one_use = (
+            request.action_preview.risk_level == RiskLevel.CRITICAL
+            or request.action_preview.sensitive_type in EXPLICIT_CONFIRMATION_OPERATIONS
+        )
+        if level in {PermissionLevel.ALLOW_FOR_SESSION, PermissionLevel.ALWAYS_ALLOW} and not strict_one_use:
+            needs_prompt = False
+
         if not needs_prompt:
             existing = self._find_reusable_grant(request)
             if existing is not None:
@@ -238,6 +300,34 @@ class PermissionManager:
                     allowed=True,
                     reason="Authorized by active policy grant.",
                     grant_id=existing.grant_id,
+                )
+            if level == PermissionLevel.ALWAYS_ALLOW and not strict_one_use:
+                # Policy explicitly set to ALWAYS_ALLOW by user in Settings Dashboard for non-critical capability.
+                grant = PermissionGrant(
+                    capability=request.capability,
+                    level=PermissionLevel.ALWAYS_ALLOW,
+                    scope_target="*",
+                    session_id=request.session_id,
+                    one_use=False,
+                    expires_at=None,
+                )
+                with self._lock:
+                    self._grants[grant.grant_id] = grant
+                audit_fail = self._audit_or_deny(
+                    task_id=request.task_id,
+                    capability=request.capability,
+                    target=request.action_preview.target,
+                    decision=AuditDecision.APPROVED,
+                    result=f"Authorized by ALWAYS_ALLOW policy ({grant.grant_id})",
+                    actor=request.mode.value,
+                )
+                if audit_fail is not None:
+                    self.revoke_grant(grant.grant_id, reason="Audit failure")
+                    return audit_fail
+                return PermissionDecision(
+                    allowed=True,
+                    reason="Authorized by Always Allow policy.",
+                    grant_id=grant.grant_id,
                 )
 
         if self._approval_prompt is None:
@@ -263,21 +353,41 @@ class PermissionManager:
                 requires_confirmation=True,
             )
 
-        if response.expires_at is not None and response.expires_at <= datetime.now(timezone.utc):
+        now = datetime.now(timezone.utc)
+        if response.expires_at is not None and response.expires_at <= now:
             return self._deny(request, "Approval grant already expired.")
 
         one_use = (
-            request.action_preview.requires_explicit_confirmation
+            strict_one_use
             or response.grant_level == PermissionLevel.ASK_EVERY_TIME
-            or level == PermissionLevel.ASK_EVERY_TIME
+            or (
+                level == PermissionLevel.ASK_EVERY_TIME
+                and response.grant_level != PermissionLevel.ALLOW_FOR_SESSION
+            )
         )
+        effective_level = (
+            PermissionLevel.ASK_EVERY_TIME
+            if one_use
+            else (
+                response.grant_level
+                if response.grant_level in {PermissionLevel.ALLOW_FOR_SESSION, PermissionLevel.ALWAYS_ALLOW}
+                else PermissionLevel.ALLOW_FOR_SESSION
+            )
+        )
+        expires_at = response.expires_at
+        if effective_level == PermissionLevel.ALLOW_FOR_SESSION and expires_at is None:
+            expires_at = now + timedelta(seconds=self._policy.session_ttl_seconds)
+
+        if effective_level == PermissionLevel.ALLOW_FOR_SESSION and level == PermissionLevel.ASK_EVERY_TIME:
+            self._policy.set_level(request.capability, PermissionLevel.ALLOW_FOR_SESSION)
+
         grant = PermissionGrant(
             capability=request.capability,
-            level=PermissionLevel.ASK_EVERY_TIME if one_use else response.grant_level,
-            scope_target=request.action_preview.target,
+            level=effective_level,
+            scope_target=request.action_preview.target if one_use else "*",
             session_id=request.session_id,
             one_use=one_use,
-            expires_at=response.expires_at,
+            expires_at=expires_at,
         )
         with self._lock:
             self._grants[grant.grant_id] = grant
@@ -287,7 +397,7 @@ class PermissionManager:
             capability=request.capability,
             target=request.action_preview.target,
             decision=AuditDecision.APPROVED,
-            result=f"Approved grant {grant.grant_id} (one_use={one_use})",
+            result=f"Approved grant {grant.grant_id} (one_use={one_use}, level={effective_level.value})",
             actor=request.mode.value,
         )
         if audit_fail is not None:
@@ -308,7 +418,7 @@ class PermissionManager:
                     continue
                 if grant.capability != request.capability:
                     continue
-                if grant.scope_target != request.action_preview.target:
+                if grant.scope_target not in {"*", request.action_preview.target}:
                     continue
                 if grant.level == PermissionLevel.ALLOW_FOR_SESSION and grant.session_id != request.session_id:
                     continue
@@ -362,7 +472,7 @@ class PermissionManager:
                 return PermissionDecision(allowed=False, reason="Permission grant was revoked.")
             if grant.capability != capability:
                 return PermissionDecision(allowed=False, reason="Capability mismatch on grant.")
-            if grant.scope_target != target:
+            if grant.scope_target not in {"*", target}:
                 return PermissionDecision(allowed=False, reason="Target mismatch on grant.")
             if grant.session_id != session_id and grant.level != PermissionLevel.ALWAYS_ALLOW:
                 return PermissionDecision(allowed=False, reason="Session mismatch on grant.")
@@ -441,3 +551,8 @@ class PermissionManager:
             result=reason,
             actor="user",
         )
+
+    def disable_all_capabilities(self, *, reason: str = "All agent capabilities disabled") -> None:
+        """Reset every capability to DENIED, revoke all grants, and set autonomy to MANUAL."""
+        self._policy.autonomy_level = AutonomyLevel.MANUAL
+        self.revoke_all(reason=reason)

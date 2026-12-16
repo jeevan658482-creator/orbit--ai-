@@ -1,25 +1,12 @@
 # Security requirements
 
-These are design requirements. The scaffold has no active controls or resource access.
+Implemented foundation across Phases 1–4; Phase 5–10 features remain gated until built and verified.
 
-- Deny every sensitive capability by default. Missing policy, unknown actions,
-  errors, expired consent and unavailable approval UI must deny access.
-- Chat has no computer control. Pop, workflows and plugins must use the same
-  permission manager. Never infer approval from chat text or model output.
-- Before each sensitive action show the operation, exact target, account, data,
-  destination and consequences in trusted UI. Require explicit one-use approval.
-  Cover file access, app control, browser actions, sensors, persistence, external
-  transfers and account changes. Bind sensor consent to a visible limited session.
-- Recheck immediately before execution. Revocation invalidates pending grants,
-  cancels queued work and closes streams. Provide an independent emergency stop
-  shortcut and visible stop button. Halt input, terminate workers if needed,
-  release held keys and require deliberate restart. Report irreversible effects.
-- Treat pages, documents, messages, plugin results and model output as untrusted.
-  Separate content from instructions, validate typed arguments and reject attempts
-  to change policy or redirect data. Never execute arbitrary generated shell text.
-- Log timestamp, task ID, capability, redacted target, decision and result locally.
-  Restrict access, cap retention and exclude raw prompts, recordings and secrets.
-  Block sensitive execution if required auditing fails.
-- Use least privilege, scoped OAuth and Windows Credential Manager. Keep personal
-  data local by default. Never silently upload context. Support deletion and
-  account disconnection. Review dependencies and scan for secrets before release.
+- **Default Deny**: Every sensitive capability (`Capability`) defaults to `denied`. Missing policy, unknown tools, errors, expired session grants, missing allowlists, and unavailable approval UI fail closed.
+- **Chat Isolation**: Orbit Chat (`AssistantMode.CHAT`) has no tool executor, no sensor handles, and is rejected inside `PermissionManager.authorize` and `BrokeredToolExecutor.execute`. Never infer approval from chat text or model output.
+- **Execution-Layer Enforcement**: All computer-control, file, clipboard, application, and screen actions pass through `BrokeredToolExecutor` -> `ToolRegistry` -> `PermissionManager.authorize` -> `PermissionManager.verify_before_execution`.
+- **Trusted Previews & Explicit Confirmation**: Before sensitive actions, Pop shows `ActionPreview` (operation, capability, target, destination, reversibility, consequences) via `TrustedPermissionDialog` or Pop's inline Permission Card (`Allow Once` / `Allow for Session` / `Deny`). Critical/destructive actions (file deletion, overwriting/editing important files, external sends, payments, installs, publishing, security settings, external vision uploads) always require one-use explicit confirmation.
+- **Protected Paths & Applications**: `ProtectedPathGuard` canonicalizes paths (`Path.resolve`) to prevent `..` traversal, enforces user-configured `allowed_directories`, and blocks Windows OS internals, `.env*`, `.ssh`, browser credential stores, and `protected_folders`. `ProtectedAppGuard` blocks `cmd.exe`, `powershell.exe`, `regedit.exe`, `taskmgr.exe`, password vaults, and non-allowlisted launches. Arbitrary generated shell or Python code execution is prohibited.
+- **Emergency Stop (`Ctrl+Alt+Esc`)**: Independent `EmergencyStopController` cancels active tasks and pending tool tokens, stops screen capture sessions, releases held mouse/keyboard inputs, blocks further tool execution, and requires explicit `confirmed_by_user=True` reset.
+- **Untrusted Data & Redacted Auditing**: Webpages, files, clipboard reads, UI Automation text, screenshots, and model replies are tagged `UntrustedContent`. `AuditLogger` writes redacted `AuditEvent`s locally to memory and SQLite (`audit_events`), excluding raw prompts, recordings, and secrets, and blocks sensitive execution if auditing fails.
+- **Credentials & Least Privilege**: BYOK API keys reside in Windows Credential Manager (`advapi32.dll`). Orbit does not request administrator privileges by default and never extracts browser passwords or session tokens.

@@ -1,12 +1,12 @@
-"""Trust boundaries, prompt injection guards, path protection, and redaction."""
+"""Trust boundaries, prompt injection guards, path/app protection, and redaction."""
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
 from enum import Enum
-from pathlib import PureWindowsPath
-from typing import Mapping
+from pathlib import Path, PureWindowsPath
+from typing import Mapping, Sequence
 
 
 class SecurityBoundaryError(ValueError):
@@ -82,7 +82,7 @@ def redact_target(target: str) -> str:
 
 
 class ProtectedPathGuard:
-    """Blocks access to OS internals, secret stores, and browser credential files."""
+    """Blocks access to OS internals, secret stores, browser data, and user-protected folders."""
 
     _PROTECTED_PREFIXES: tuple[str, ...] = (
         "c:/windows",
@@ -118,24 +118,139 @@ class ProtectedPathGuard:
     )
 
     @classmethod
-    def validate_path(cls, raw_path: str) -> None:
-        """Raise SecurityBoundaryError if raw_path touches a protected location."""
+    def validate_path(
+        cls,
+        raw_path: str,
+        *,
+        extra_protected_folders: Sequence[str] = (),
+    ) -> Path:
+        """Canonicalize raw_path and raise SecurityBoundaryError if protected."""
         candidate = raw_path.strip()
         if not candidate:
             raise SecurityBoundaryError("Target path must not be empty.")
-        normalized = candidate.replace("\\", "/").lower()
-        win_name = PureWindowsPath(candidate).name.lower()
+        if "\x00" in candidate:
+            raise SecurityBoundaryError("Null byte rejected in target path.")
 
-        if win_name in cls._PROTECTED_FILENAMES or win_name.startswith(".env."):
-            raise SecurityBoundaryError(f"Access denied to protected secret file: {win_name}")
-        for prefix in cls._PROTECTED_PREFIXES:
-            if normalized == prefix or normalized.startswith(prefix + "/"):
-                raise SecurityBoundaryError("Access denied to protected Windows system directory.")
-        for segment in cls._PROTECTED_SEGMENTS:
-            if f"/{segment}" in f"/{normalized}" or normalized.endswith(segment):
+        resolved = Path(candidate).resolve(strict=False)
+        for check_str in (candidate, str(resolved)):
+            normalized = check_str.replace("\\", "/").lower()
+            win_name = PureWindowsPath(check_str).name.lower()
+
+            if win_name in cls._PROTECTED_FILENAMES or win_name.startswith(".env."):
+                raise SecurityBoundaryError(f"Access denied to protected secret file: {win_name}")
+            for prefix in cls._PROTECTED_PREFIXES:
+                if normalized == prefix or normalized.startswith(prefix + "/"):
+                    raise SecurityBoundaryError(
+                        "Access denied to protected Windows system directory."
+                    )
+            for segment in cls._PROTECTED_SEGMENTS:
+                if f"/{segment}" in f"/{normalized}" or normalized.endswith(segment):
+                    raise SecurityBoundaryError(
+                        f"Access denied to protected credential or browser data path ({segment})."
+                    )
+
+        for folder in extra_protected_folders:
+            clean_folder = folder.strip()
+            if not clean_folder:
+                continue
+            protected_root = Path(clean_folder).resolve(strict=False)
+            if resolved == protected_root or resolved.is_relative_to(protected_root):
                 raise SecurityBoundaryError(
-                    f"Access denied to protected credential or browser data path ({segment})."
+                    f"Access denied to user-protected folder: {protected_root}"
                 )
+        return resolved
+
+    @classmethod
+    def validate_allowed_path(
+        cls,
+        raw_path: str,
+        *,
+        allowed_directories: Sequence[str],
+        extra_protected_folders: Sequence[str] = (),
+    ) -> Path:
+        """Enforce both ProtectedPathGuard and canonical directory allowlists."""
+        resolved = cls.validate_path(raw_path, extra_protected_folders=extra_protected_folders)
+        if not allowed_directories:
+            raise SecurityBoundaryError(
+                "No allowed directories are configured. Add an authorized folder in Settings -> Permissions."
+            )
+        for allowed in allowed_directories:
+            clean = allowed.strip()
+            if not clean:
+                continue
+            allowed_root = Path(clean).resolve(strict=False)
+            if resolved == allowed_root or resolved.is_relative_to(allowed_root):
+                return resolved
+        raise SecurityBoundaryError(
+            f"Path '{resolved}' is outside authorized directories."
+        )
+
+
+class ProtectedAppGuard:
+    """Blocks automation or launching of security-sensitive Windows tools and password vaults."""
+
+    DEFAULT_PROTECTED_APPS: frozenset[str] = frozenset(
+        {
+            "cmd.exe",
+            "cmd",
+            "powershell.exe",
+            "powershell",
+            "pwsh.exe",
+            "pwsh",
+            "regedit.exe",
+            "regedit",
+            "taskmgr.exe",
+            "taskmgr",
+            "mmc.exe",
+            "control.exe",
+            "secpol.msc",
+            "gpedit.msc",
+            "netplwiz.exe",
+            "consent.exe",
+            "runas.exe",
+            "1password.exe",
+            "bitwarden.exe",
+            "keepass.exe",
+            "keepassxc.exe",
+            "lastpass.exe",
+            "dashlane.exe",
+        }
+    )
+
+    @classmethod
+    def normalize_app_key(cls, target: str) -> str:
+        clean = target.strip().strip('"').strip("'")
+        if not clean:
+            return ""
+        return PureWindowsPath(clean).name.lower()
+
+    @classmethod
+    def validate_app_target(
+        cls,
+        target: str,
+        *,
+        authorized_apps: Sequence[str] | None = None,
+        extra_protected_apps: Sequence[str] = (),
+    ) -> str:
+        key = cls.normalize_app_key(target)
+        if not key:
+            raise SecurityBoundaryError("Application target must not be empty.")
+        stem = key.removesuffix(".exe")
+        protected = set(cls.DEFAULT_PROTECTED_APPS) | {
+            cls.normalize_app_key(a) for a in extra_protected_apps if a.strip()
+        }
+        if key in protected or stem in protected:
+            raise SecurityBoundaryError(
+                f"Application '{key}' is protected and blocked from automation."
+            )
+        if authorized_apps is not None:
+            allowed = {cls.normalize_app_key(a) for a in authorized_apps if a.strip()}
+            allowed_stems = {a.removesuffix(".exe") for a in allowed}
+            if key not in allowed and stem not in allowed_stems:
+                raise SecurityBoundaryError(
+                    f"Application '{key}' is not in the authorized applications allowlist."
+                )
+        return target.strip()
 
 
 class PromptInjectionGuard:

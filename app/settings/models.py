@@ -20,7 +20,12 @@ class ThemeMode(str, Enum):
 
 DEFAULT_CHAT_SHORTCUT = "Alt+Space"
 DEFAULT_POP_SHORTCUT = "Alt+Shift+Space"
-DEFAULT_EMERGENCY_STOP_SHORTCUT = "Ctrl+Alt+Backspace"
+DEFAULT_EMERGENCY_STOP_SHORTCUT = "Ctrl+Alt+Esc"
+
+
+def default_authorized_apps() -> list[str]:
+    """Return safe, non-privileged default Windows demo applications."""
+    return ["notepad.exe", "calc.exe"]
 
 
 def default_capability_settings() -> dict[str, str]:
@@ -79,9 +84,13 @@ class OrbitSettings:
     request_timeout_seconds: int = 60
     offline_mode: bool = False
 
-    # Permissions
+    # Permissions & Security Boundaries
     autonomy_level: str = AutonomyLevel.MANUAL.value
     capability_levels: dict[str, str] = field(default_factory=default_capability_settings)
+    authorized_apps: list[str] = field(default_factory=default_authorized_apps)
+    allowed_directories: list[str] = field(default_factory=list)
+    protected_folders: list[str] = field(default_factory=list)
+    session_ttl_seconds: int = 1800
 
     # Integrations & Startup (Windows startup opt-in handled carefully in later phase)
     start_on_windows_login: bool = False
@@ -133,6 +142,10 @@ class OrbitSettings:
             "offline_mode": self.offline_mode,
             "autonomy_level": self.autonomy_level,
             "capability_levels": dict(self.capability_levels),
+            "authorized_apps": list(self.authorized_apps),
+            "allowed_directories": list(self.allowed_directories),
+            "protected_folders": list(self.protected_folders),
+            "session_ttl_seconds": self.session_ttl_seconds,
             "start_on_windows_login": self.start_on_windows_login,
             "memory_enabled": self.memory_enabled,
             "history_retention_days": self.history_retention_days,
@@ -213,6 +226,25 @@ class OrbitSettings:
                 if val in valid_levels:
                     caps[cap.value] = val
         settings.capability_levels = caps
+
+        raw_apps = data.get("authorized_apps")
+        if isinstance(raw_apps, list):
+            settings.authorized_apps = [str(a).strip() for a in raw_apps if str(a).strip()]
+        else:
+            settings.authorized_apps = default_authorized_apps()
+
+        raw_allowed = data.get("allowed_directories")
+        if isinstance(raw_allowed, list):
+            settings.allowed_directories = [str(p).strip() for p in raw_allowed if str(p).strip()]
+
+        raw_protected = data.get("protected_folders")
+        if isinstance(raw_protected, list):
+            settings.protected_folders = [str(p).strip() for p in raw_protected if str(p).strip()]
+
+        try:
+            settings.session_ttl_seconds = max(30, min(86400, int(data.get("session_ttl_seconds", 1800))))
+        except (TypeError, ValueError):
+            settings.session_ttl_seconds = 1800
 
         settings.start_on_windows_login = bool(data.get("start_on_windows_login", False))
         settings.memory_enabled = bool(data.get("memory_enabled", False))

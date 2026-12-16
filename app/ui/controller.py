@@ -98,6 +98,7 @@ class OrbitDesktopApp(QObject):
             emergency_stop=self.context.emergency_stop,
             permission_manager=self.context.permission_manager,
             policy=self.context.policy,
+            tool_executor=self.context.tool_executor,
             planner_foundation=self.context.planner_foundation,
             always_on_top=self.settings.always_on_top,
             animations_enabled=self.settings.animations_enabled,
@@ -117,6 +118,7 @@ class OrbitDesktopApp(QObject):
             policy=self.context.policy,
             permission_manager=self.context.permission_manager,
             audit_sink=self.context.audit_sink,
+            storage=self.context.storage,
             provider_registry=self.context.provider_registry,
             identity=self.context.identity,
         )
@@ -145,6 +147,10 @@ class OrbitDesktopApp(QObject):
 
     def _apply_settings_to_policy(self) -> None:
         self.context.policy.autonomy_level = AutonomyLevel(self.settings.autonomy_level)
+        self.context.policy.session_ttl_seconds = self.settings.session_ttl_seconds
+        self.context.policy.authorized_apps = list(self.settings.authorized_apps)
+        self.context.policy.allowed_directories = list(self.settings.allowed_directories)
+        self.context.policy.protected_folders = list(self.settings.protected_folders)
         for cap in Capability:
             raw_lvl = self.settings.capability_levels.get(cap.value, PermissionLevel.DENIED.value)
             self.context.policy.set_level(cap, PermissionLevel(raw_lvl))
@@ -322,6 +328,7 @@ class OrbitDesktopApp(QObject):
         self.pop_window.toggle_floating()
 
     def show_settings(self) -> None:
+        self.settings_window.refresh_recent_actions()
         self.settings_window.refresh_privacy_tab()
         self.settings_window.show()
         self.settings_window.raise_()
@@ -348,6 +355,7 @@ class OrbitDesktopApp(QObject):
         self._shutting_down = True
         self.chat_window.stop_generation()
         self.chat_window.wait_for_idle(1500)
+        self.pop_window.wait_for_tool_idle(1500)
         self.settings_window.wait_for_probe_idle(1500)
         self.hotkey_manager.unregister_all()
         self.app.removeNativeEventFilter(self._native_filter)

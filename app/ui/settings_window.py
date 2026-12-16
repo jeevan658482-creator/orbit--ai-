@@ -1,4 +1,4 @@
-"""Separate Settings window covering Appearance, Shortcuts, AI Providers, Permissions, Integrations, Memory, Privacy, and About."""
+"""Separate Settings window covering Appearance, Shortcuts, AI Providers, Permissions Dashboard, Integrations, Memory, Privacy, and About."""
 
 from __future__ import annotations
 
@@ -8,11 +8,14 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QDoubleSpinBox,
+    QFileDialog,
     QFormLayout,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QPushButton,
     QSpinBox,
     QTableWidget,
@@ -24,6 +27,7 @@ from PySide6.QtWidgets import (
 
 from app.core.contracts import AppIdentity, Capability
 from app.hotkeys.win32_hotkeys import GlobalHotkeyManager
+from app.memory.storage import LocalStorage
 from app.models.contracts import (
     ConnectionTestResult,
     ModelDescriptor,
@@ -66,6 +70,7 @@ class SettingsWindow(QDialog):
         policy: PermissionPolicy,
         permission_manager: PermissionManager,
         audit_sink: InMemoryAuditSink,
+        storage: LocalStorage,
         provider_registry: ProviderRegistry,
         identity: AppIdentity,
         parent: QWidget | None = None,
@@ -76,6 +81,7 @@ class SettingsWindow(QDialog):
         self._policy = policy
         self._permission_manager = permission_manager
         self._audit_sink = audit_sink
+        self._storage = storage
         self._registry = provider_registry
         self._identity = identity
         self._capability_combos: dict[Capability, QComboBox] = {}
@@ -85,7 +91,7 @@ class SettingsWindow(QDialog):
 
         self.setObjectName("SettingsDialog")
         self.setWindowTitle("Orbit Settings")
-        self.setMinimumSize(760, 560)
+        self.setMinimumSize(780, 580)
 
         root_layout = QVBoxLayout(self)
         root_layout.setContentsMargins(16, 16, 16, 16)
@@ -94,7 +100,7 @@ class SettingsWindow(QDialog):
         header = QHBoxLayout()
         title = QLabel("Orbit Settings")
         title.setObjectName("TitleLabel")
-        subtitle = QLabel("Phase 3 · Local-first AI & Default-Deny Permissions")
+        subtitle = QLabel("Phase 4 · Permission Dashboard & Local-First AI")
         subtitle.setObjectName("SubtitleLabel")
         header.addWidget(title)
         header.addStretch(1)
@@ -166,7 +172,7 @@ class SettingsWindow(QDialog):
         layout.addLayout(form)
 
         self.shortcut_feedback = QLabel(
-            "Customize shortcuts using modifiers like Alt+Space, Alt+Shift+Space, Ctrl+Alt+Backspace."
+            "Defaults: Alt+Space (Chat), Alt+Shift+Space (Pop), Ctrl+Alt+Esc (Emergency Stop)."
         )
         self.shortcut_feedback.setWordWrap(True)
         self.shortcut_feedback.setObjectName("HintLabel")
@@ -204,10 +210,11 @@ class SettingsWindow(QDialog):
             self.provider_combo.setCurrentIndex(idx)
         self.provider_combo.currentIndexChanged.connect(self._on_provider_selection_changed)
 
-        self.endpoint_edit = QLineEdit(self._settings.endpoint_for_provider(self._settings.selected_provider))
+        self.endpoint_edit = QLineEdit(
+            self._settings.endpoint_for_provider(self._settings.selected_provider)
+        )
         self.endpoint_edit.setPlaceholderText("http://127.0.0.1:1234/v1")
 
-        # Secure API key row (Windows Credential Manager)
         key_row = QHBoxLayout()
         self.api_key_edit = QLineEdit()
         self.api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
@@ -223,7 +230,6 @@ class SettingsWindow(QDialog):
         self.key_status_label = QLabel()
         self.key_status_label.setObjectName("HintLabel")
 
-        # Model selection & detection
         model_row = QHBoxLayout()
         self.default_model_combo = QComboBox()
         self.default_model_combo.setEditable(True)
@@ -408,7 +414,9 @@ class SettingsWindow(QDialog):
 
     def save_ai_settings(self) -> None:
         pid = self.current_provider_id()
-        endpoint = self.endpoint_edit.text().strip() or self._registry.get_metadata(pid).default_endpoint
+        endpoint = (
+            self.endpoint_edit.text().strip() or self._registry.get_metadata(pid).default_endpoint
+        )
         self._settings.selected_provider = pid.value
         self._settings.set_endpoint_for_provider(pid.value, endpoint)
         self._settings.selected_model = self.default_model_combo.currentText().strip()
@@ -443,18 +451,27 @@ class SettingsWindow(QDialog):
             self.autonomy_combo.setCurrentIndex(idx)
         self.autonomy_combo.currentIndexChanged.connect(self._on_autonomy_changed)
 
-        revoke_all_btn = QPushButton("Revoke All Permissions")
-        revoke_all_btn.setObjectName("DangerButton")
-        revoke_all_btn.clicked.connect(self.revoke_all_permissions)
+        self.revoke_all_btn = QPushButton("Revoke Active Grants")
+        self.revoke_all_btn.clicked.connect(self.revoke_all_permissions)
 
-        top_row.addWidget(QLabel("Autonomy level:"))
+        self.disable_all_btn = QPushButton("Disable All Agent Capabilities")
+        self.disable_all_btn.setObjectName("DangerButton")
+        self.disable_all_btn.clicked.connect(self.disable_all_agent_capabilities)
+
+        top_row.addWidget(QLabel("Autonomy:"))
         top_row.addWidget(self.autonomy_combo)
         top_row.addStretch(1)
-        top_row.addWidget(revoke_all_btn)
+        top_row.addWidget(self.revoke_all_btn)
+        top_row.addWidget(self.disable_all_btn)
         layout.addLayout(top_row)
 
+        self.perm_subtabs = QTabWidget()
+
+        # Sub-tab 1: Capabilities
+        caps_tab = QWidget()
+        caps_layout = QVBoxLayout(caps_tab)
         self.perm_table = QTableWidget(len(Capability), 2)
-        self.perm_table.setHorizontalHeaderLabels(["Capability", "Policy (Default: Denied)"])
+        self.perm_table.setHorizontalHeaderLabels(["Capability Category", "Policy (Default: Denied)"])
         self.perm_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.perm_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         self.perm_table.verticalHeader().setVisible(False)
@@ -476,14 +493,206 @@ class SettingsWindow(QDialog):
             )
             self._capability_combos[cap] = combo
             self.perm_table.setCellWidget(row, 1, combo)
+        caps_layout.addWidget(self.perm_table, 1)
+        self.perm_subtabs.addTab(caps_tab, "Capabilities")
 
-        layout.addWidget(self.perm_table, 1)
-        note = QLabel(
-            "Phase 3 boundary: Computer-control and sensor adapters remain disabled regardless of policy."
-        )
-        note.setObjectName("HintLabel")
-        layout.addWidget(note)
+        # Sub-tab 2: Authorized Apps, Allowed Directories & Protected Folders
+        boundaries_tab = QWidget()
+        b_layout = QVBoxLayout(boundaries_tab)
+
+        # Authorized apps
+        b_layout.addWidget(QLabel("Authorized Applications (non-protected allowlist):"))
+        apps_row = QHBoxLayout()
+        self.auth_app_edit = QLineEdit()
+        self.auth_app_edit.setPlaceholderText("Add executable name (e.g. notepad.exe)")
+        self.add_app_btn = QPushButton("Add App")
+        self.add_app_btn.clicked.connect(self.add_authorized_app)
+        self.remove_app_btn = QPushButton("Remove Selected")
+        self.remove_app_btn.clicked.connect(self.remove_authorized_app)
+        apps_row.addWidget(self.auth_app_edit, 1)
+        apps_row.addWidget(self.add_app_btn)
+        apps_row.addWidget(self.remove_app_btn)
+        self.auth_apps_list = QListWidget()
+        self.auth_apps_list.setMaximumHeight(85)
+        b_layout.addLayout(apps_row)
+        b_layout.addWidget(self.auth_apps_list)
+
+        # Allowed directories
+        b_layout.addWidget(QLabel("Allowed File Directories (for Pop file tools):"))
+        allow_dir_row = QHBoxLayout()
+        self.allowed_dir_edit = QLineEdit()
+        self.allowed_dir_edit.setPlaceholderText("Directory path allowed for file operations")
+        self.browse_allowed_btn = QPushButton("Browse…")
+        self.browse_allowed_btn.clicked.connect(self._browse_allowed_dir)
+        self.add_allowed_dir_btn = QPushButton("Add")
+        self.add_allowed_dir_btn.clicked.connect(self.add_allowed_directory)
+        self.remove_allowed_dir_btn = QPushButton("Remove")
+        self.remove_allowed_dir_btn.clicked.connect(self.remove_allowed_directory)
+        allow_dir_row.addWidget(self.allowed_dir_edit, 1)
+        allow_dir_row.addWidget(self.browse_allowed_btn)
+        allow_dir_row.addWidget(self.add_allowed_dir_btn)
+        allow_dir_row.addWidget(self.remove_allowed_dir_btn)
+        self.allowed_dirs_list = QListWidget()
+        self.allowed_dirs_list.setMaximumHeight(85)
+        b_layout.addLayout(allow_dir_row)
+        b_layout.addWidget(self.allowed_dirs_list)
+
+        # Protected folders
+        b_layout.addWidget(QLabel("Extra Protected Folders (always blocked in addition to OS/secrets):"))
+        prot_row = QHBoxLayout()
+        self.protected_dir_edit = QLineEdit()
+        self.protected_dir_edit.setPlaceholderText("Protected folder path")
+        self.browse_prot_btn = QPushButton("Browse…")
+        self.browse_prot_btn.clicked.connect(self._browse_protected_dir)
+        self.add_prot_btn = QPushButton("Add")
+        self.add_prot_btn.clicked.connect(self.add_protected_folder)
+        self.remove_prot_btn = QPushButton("Remove")
+        self.remove_prot_btn.clicked.connect(self.remove_protected_folder)
+        prot_row.addWidget(self.protected_dir_edit, 1)
+        prot_row.addWidget(self.browse_prot_btn)
+        prot_row.addWidget(self.add_prot_btn)
+        prot_row.addWidget(self.remove_prot_btn)
+        self.protected_dirs_list = QListWidget()
+        self.protected_dirs_list.setMaximumHeight(85)
+        b_layout.addLayout(prot_row)
+        b_layout.addWidget(self.protected_dirs_list)
+        self.perm_subtabs.addTab(boundaries_tab, "Apps & Folders")
+
+        # Sub-tab 3: Recent Agent Actions & Audit History
+        audit_tab = QWidget()
+        audit_layout = QVBoxLayout(audit_tab)
+        audit_btns = QHBoxLayout()
+        self.refresh_audit_btn = QPushButton("Refresh Actions")
+        self.refresh_audit_btn.clicked.connect(self.refresh_recent_actions)
+        self.clear_audit_btn = QPushButton("Clear Local Activity History")
+        self.clear_audit_btn.setObjectName("DangerButton")
+        self.clear_audit_btn.clicked.connect(self.clear_local_activity_history)
+        audit_btns.addWidget(self.refresh_audit_btn)
+        audit_btns.addStretch(1)
+        audit_btns.addWidget(self.clear_audit_btn)
+        self.recent_actions_list = QListWidget()
+        self.recent_actions_list.setWordWrap(True)
+        audit_layout.addLayout(audit_btns)
+        audit_layout.addWidget(self.recent_actions_list, 1)
+        self.perm_subtabs.addTab(audit_tab, "Recent Actions")
+
+        layout.addWidget(self.perm_subtabs, 1)
+        self._refresh_boundary_lists()
+        self.refresh_recent_actions()
         return tab
+
+    def _refresh_boundary_lists(self) -> None:
+        self.auth_apps_list.clear()
+        for app in self._settings.authorized_apps:
+            self.auth_apps_list.addItem(app)
+        self.allowed_dirs_list.clear()
+        for d in self._settings.allowed_directories:
+            self.allowed_dirs_list.addItem(d)
+        self.protected_dirs_list.clear()
+        for d in self._settings.protected_folders:
+            self.protected_dirs_list.addItem(d)
+
+    def add_authorized_app(self) -> None:
+        app_name = self.auth_app_edit.text().strip()
+        if not app_name:
+            return
+        if app_name not in self._settings.authorized_apps:
+            self._settings.authorized_apps.append(app_name)
+        self._policy.authorized_apps = list(self._settings.authorized_apps)
+        self.auth_app_edit.clear()
+        self._refresh_boundary_lists()
+        self.settings_saved.emit()
+
+    def remove_authorized_app(self) -> None:
+        item = self.auth_apps_list.currentItem()
+        if item is None:
+            return
+        val = item.text()
+        self._settings.authorized_apps = [a for a in self._settings.authorized_apps if a != val]
+        self._policy.authorized_apps = list(self._settings.authorized_apps)
+        self._refresh_boundary_lists()
+        self.settings_saved.emit()
+
+    def _browse_allowed_dir(self) -> None:
+        folder = QFileDialog.getExistingDirectory(self, "Select Allowed Directory")
+        if folder:
+            self.allowed_dir_edit.setText(folder)
+
+    def add_allowed_directory(self) -> None:
+        path = self.allowed_dir_edit.text().strip()
+        if not path:
+            return
+        if path not in self._settings.allowed_directories:
+            self._settings.allowed_directories.append(path)
+        self._policy.allowed_directories = list(self._settings.allowed_directories)
+        self.allowed_dir_edit.clear()
+        self._refresh_boundary_lists()
+        self.settings_saved.emit()
+
+    def remove_allowed_directory(self) -> None:
+        item = self.allowed_dirs_list.currentItem()
+        if item is None:
+            return
+        val = item.text()
+        self._settings.allowed_directories = [
+            d for d in self._settings.allowed_directories if d != val
+        ]
+        self._policy.allowed_directories = list(self._settings.allowed_directories)
+        self._refresh_boundary_lists()
+        self.settings_saved.emit()
+
+    def _browse_protected_dir(self) -> None:
+        folder = QFileDialog.getExistingDirectory(self, "Select Protected Folder")
+        if folder:
+            self.protected_dir_edit.setText(folder)
+
+    def add_protected_folder(self) -> None:
+        path = self.protected_dir_edit.text().strip()
+        if not path:
+            return
+        if path not in self._settings.protected_folders:
+            self._settings.protected_folders.append(path)
+        self._policy.protected_folders = list(self._settings.protected_folders)
+        self.protected_dir_edit.clear()
+        self._refresh_boundary_lists()
+        self.settings_saved.emit()
+
+    def remove_protected_folder(self) -> None:
+        item = self.protected_dirs_list.currentItem()
+        if item is None:
+            return
+        val = item.text()
+        self._settings.protected_folders = [
+            d for d in self._settings.protected_folders if d != val
+        ]
+        self._policy.protected_folders = list(self._settings.protected_folders)
+        self._refresh_boundary_lists()
+        self.settings_saved.emit()
+
+    def refresh_recent_actions(self) -> None:
+        self.recent_actions_list.clear()
+        rows = self._storage.list_audit_events(limit=100)
+        if not rows:
+            events = list(reversed(self._audit_sink.list_events()))
+            if not events:
+                self.recent_actions_list.addItem("No recorded agent or permission events.")
+                return
+            for ev in events:
+                self.recent_actions_list.addItem(
+                    f"[{ev.timestamp}] {ev.decision.value.upper()} · {ev.capability} · {ev.redacted_target} — {ev.result}"
+                )
+            return
+        for r in rows:
+            self.recent_actions_list.addItem(
+                f"[{r['timestamp']}] {r['decision'].upper()} · {r['capability']} · {r['redacted_target']} — {r['result']}"
+            )
+
+    def clear_local_activity_history(self) -> None:
+        self._storage.clear_audit_events()
+        self._audit_sink.clear()
+        self.refresh_recent_actions()
+        self.refresh_privacy_tab()
+        self.footer_status.setText("Cleared local agent activity history.")
 
     def _build_integrations_tab(self) -> QWidget:
         tab = QWidget()
@@ -526,8 +735,8 @@ class SettingsWindow(QDialog):
         form.addRow("Retention (days):", self.retention_spin)
         layout.addLayout(form)
         note = QLabel(
-            "Orbit Chat conversation history is stored locally in SQLite under LocalAppData and can be "
-            "deleted per-conversation or cleared completely from the History panel."
+            "Orbit Chat conversation history and redacted agent audit logs are stored locally in SQLite "
+            "under LocalAppData and can be deleted individually or cleared completely."
         )
         note.setWordWrap(True)
         note.setObjectName("HintLabel")
@@ -546,15 +755,17 @@ class SettingsWindow(QDialog):
         return tab
 
     def refresh_privacy_tab(self) -> None:
-        event_count = len(self._audit_sink.list_events())
+        event_count = len(self._storage.list_audit_events(limit=2000)) or len(
+            self._audit_sink.list_events()
+        )
         self.privacy_info.setText(
             "Orbit Privacy & Security Guarantees:\n"
             "• Telemetry: Disabled (local-first architecture).\n"
             "• Credential safety: BYOK API keys are stored in Windows Credential Manager, never SQLite or JSON.\n"
             "• Audit logging: Enabled locally with automatic secret/target redaction "
             f"({event_count} session event(s) recorded).\n"
-            "• Camera & Microphone indicators: Mandatory visible indicators whenever active (Phase 6).\n"
-            "• Untrusted data rule: Webpages, documents, and model outputs never override policy."
+            "• Screen & Sensor indicators: On-demand only with visible active indicators.\n"
+            "• Untrusted data rule: Webpages, documents, screenshots, and model outputs never override policy."
         )
 
     def _build_about_tab(self) -> QWidget:
@@ -562,7 +773,7 @@ class SettingsWindow(QDialog):
         layout = QVBoxLayout(tab)
         about = QLabel(
             f"{self._identity.name} — {self._identity.tagline}\n\n"
-            f"Version: {self._identity.version} (Phase 3: AI Provider Integration & Orbit Chat)\n"
+            f"Version: {self._identity.version} (Phase 4: Computer Control & Permission Security Foundation)\n"
             "Platform: Windows 10 / Windows 11 (PC only)\n"
             f"Repository: {self._identity.repository_url}\n"
             "Infrastructure cost target: INR 0 (Local-first + BYOK)."
@@ -619,8 +830,32 @@ class SettingsWindow(QDialog):
             self._settings.capability_levels[cap.value] = PermissionLevel.DENIED.value
         self.permissions_changed.emit()
         self.settings_saved.emit()
+        self.refresh_recent_actions()
         self.refresh_privacy_tab()
         self.footer_status.setText("All sensitive capabilities reset to Denied.")
+
+    def disable_all_agent_capabilities(self) -> None:
+        self._permission_manager.disable_all_capabilities(
+            reason="Disabled all agent capabilities in Permission Dashboard"
+        )
+        self._settings.autonomy_level = AutonomyLevel.MANUAL.value
+        self.autonomy_combo.blockSignals(True)
+        idx = self.autonomy_combo.findData(AutonomyLevel.MANUAL.value)
+        if idx >= 0:
+            self.autonomy_combo.setCurrentIndex(idx)
+        self.autonomy_combo.blockSignals(False)
+        for cap, combo in self._capability_combos.items():
+            combo.blockSignals(True)
+            c_idx = combo.findData(PermissionLevel.DENIED.value)
+            if c_idx >= 0:
+                combo.setCurrentIndex(c_idx)
+            combo.blockSignals(False)
+            self._settings.capability_levels[cap.value] = PermissionLevel.DENIED.value
+        self.permissions_changed.emit()
+        self.settings_saved.emit()
+        self.refresh_recent_actions()
+        self.refresh_privacy_tab()
+        self.footer_status.setText("All Pop agent capabilities disabled.")
 
     def _on_startup_toggled(self, checked: bool) -> None:
         self._settings.start_on_windows_login = checked
