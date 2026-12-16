@@ -14,7 +14,7 @@
       <a class="brand" href="#top" aria-label="Orbit Home">
         <img src="assets/orbit-mark.svg" alt="" width="32" height="32">
         <span class="brand-name">Orbit</span>
-        <span class="version-pill">v0.1.0 · Phase 1</span>
+        <span class="version-pill">v0.1.0 · Phase 5</span>
       </a>
       <nav class="nav-links" aria-label="Primary navigation">
         <a href="#modes">Modes</a>
@@ -37,19 +37,19 @@
         <div class="hero-copy">
           <div class="status-badge">
             <span class="dot"></span>
-            Phase 1 Initialization · Open Architecture
+            Phase 5 Active Development · Windows 10 &amp; 11
           </div>
           <h1>Think with Orbit.<br>Act with Pop.</h1>
           <p class="lead">
             A local-first, permission-controlled Windows 10 &amp; 11 desktop AI assistant.
-            Instant floating conversation in <strong>Orbit Chat</strong>, bounded task execution in <strong>Pop Agent</strong>.
+            Instant floating conversation in <strong>Orbit Chat</strong>, bounded autonomous execution in <strong>Pop Agent</strong>.
           </p>
           <div class="cta-row">
             <a class="btn btn-primary" href="#download">Windows Download · Coming Soon</a>
             <a class="btn btn-secondary" href="https://github.com/jeevan658482-creator/orbit--ai-" target="_blank" rel="noopener noreferrer">View on GitHub</a>
           </div>
           <p class="honest-note">
-            Currently at <strong>v0.1.0 (Phase 1)</strong>: security architecture, permission manager, and project foundation are initialized. No public installer is available yet.
+            Currently at <strong>v0.1.0 (Phase 5)</strong>: Orbit Chat, AI provider adapters, computer control, and Pop's bounded reasoning engine are in development on GitHub. The packaged Windows installer is coming soon in Phase 9.
           </p>
         </div>
 
@@ -121,12 +121,12 @@
               <h3>Orbit Chat</h3>
               <kbd>Alt + Space</kbd>
             </div>
-            <p class="card-sub">Conversational thinking assistant — Planned for Phases 2–3</p>
+            <p class="card-sub">Conversational thinking assistant — Implemented (Phases 2–3)</p>
             <ul class="clean-list">
               <li>Compact floating popup with Escape to hide and light/dark themes</li>
-              <li>Text chat, file/image attachments, code help, and document summaries</li>
-              <li>Optional screen understanding and voice with explicit consent</li>
+              <li>Streaming Markdown &amp; code responses with SQLite conversation history</li>
               <li>Local LM Studio / Ollama first, plus optional BYOK cloud providers</li>
+              <li>Voice &amp; file-attachment controls planned in upcoming phases</li>
               <li><strong>Zero autonomous mouse, keyboard, file, or shell execution privileges</strong></li>
             </ul>
           </article>
@@ -136,12 +136,12 @@
               <h3>Pop Agent</h3>
               <kbd>Alt + Shift + Space</kbd>
             </div>
-            <p class="card-sub">Permission-controlled task agent — Planned for Phases 4–6</p>
+            <p class="card-sub">Permission-controlled task agent — Core Engine Implemented (Phases 4–5)</p>
             <ul class="clean-list">
-              <li>Step-by-step planning with live action previews and progress</li>
-              <li>Pause, resume, stop, and independent emergency kill switch</li>
-              <li>Windows UI Automation, browser sessions, and scoped app integrations</li>
-              <li>Visible camera &amp; microphone active session indicators</li>
+              <li>Plan preview, Manual / Assisted / Autonomous modes, and bounded recovery</li>
+              <li>Pause, resume, stop, and independent <code>Ctrl + Alt + Esc</code> emergency kill switch</li>
+              <li>Windows UI Automation, allowlisted files, on-demand screen capture, and isolated browser sessions</li>
+              <li>Microphone, camera indicators, and Workspace OAuth integrations planned in Phase 6</li>
               <li><strong>Every sensitive action denied by default until explicitly approved</strong></li>
             </ul>
           </article>
@@ -153,12 +153,12 @@
       <div class="container">
         <div class="section-head">
           <h2>Security &amp; Privacy by Architecture</h2>
-          <p>Implemented in Phase 1 before any runtime computer-control adapters are enabled.</p>
+          <p>Enforced inside the execution layer across Phases 1–5.</p>
         </div>
         <div class="card-grid three-col">
           <article class="card">
             <h3>Default-Deny Policy</h3>
-            <p>All 18 system, file, sensor, and external capabilities default to <code>denied</code>. Missing policies, unavailable approval prompts, or audit failures fail closed.</p>
+            <p>All 19 system, file, sensor, and external capabilities default to <code>denied</code>. Missing policies, unavailable approval prompts, or audit failures fail closed.</p>
           </article>
           <article class="card">
             <h3>Untrusted Data Boundaries</h3>
@@ -176,7 +176,7 @@
       <div class="container">
         <div class="section-head">
           <h2>Transparent Roadmap</h2>
-          <p>Current milestone: <strong>0.1.0 — Phase 1</strong>. Upcoming phases ship incrementally.</p>
+          <p>Current milestone: <strong>0.1.0 — Phase 5 Complete</strong>. Upcoming phases ship incrementally.</p>
         </div>
         <div class="roadmap-list">
           <div class="roadmap-item is-done">
@@ -186,18 +186,25 @@
               <p>Repository structure, fail-closed permission manager, emergency stop, audit logging, threat model, and static site.</p>
             </div>
           </div>
-          <div class="roadmap-item">
-            <span class="phase-tag">Phases 2–3 · Planned</span>
+          <div class="roadmap-item is-done">
+            <span class="phase-tag">Phases 2–3 · Complete</span>
             <div>
-              <strong>Floating PySide6 UI &amp; Local Chat</strong>
-              <p>Lemon AI-inspired floating popup, tray &amp; conflict-checked hotkeys, LM Studio/Ollama integration, and local history.</p>
+              <strong>Floating PySide6 UI &amp; Local/BYOK Chat</strong>
+              <p>Lemon AI-inspired floating popup, tray &amp; conflict-checked hotkeys, LM Studio/Ollama/cloud adapters, and SQLite history.</p>
+            </div>
+          </div>
+          <div class="roadmap-item is-done">
+            <span class="phase-tag">Phases 4–5 · Complete</span>
+            <div>
+              <strong>Pop Computer Control &amp; Autonomous Engine</strong>
+              <p>Brokered UIA, PyAutoGUI, allowlisted files, MSS capture, isolated Playwright browser, Manual/Assisted/Autonomous modes, and bounded recovery.</p>
             </div>
           </div>
           <div class="roadmap-item">
-            <span class="phase-tag">Phases 4–7 · Planned</span>
+            <span class="phase-tag">Phases 6–7 · Planned</span>
             <div>
-              <strong>Pop Automation, Sensors, Integrations &amp; Workflows</strong>
-              <p>Trusted approval prompts, UI Automation, Playwright, Google Workspace &amp; Office, Teach Mode, and isolated plugins.</p>
+              <strong>Sensors, OAuth Integrations, Teach Mode &amp; Plugins</strong>
+              <p>Microphone &amp; camera indicators, Google Workspace &amp; Microsoft Office OAuth, personal memory, and isolated plugins.</p>
             </div>
           </div>
           <div class="roadmap-item">
@@ -244,7 +251,7 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <div>
-        <strong>Orbit</strong> · Think with Orbit. Act with Pop. · Version 0.1.0 (Phase 1)
+        <strong>Orbit</strong> · Think with Orbit. Act with Pop. · Version 0.1.0 (Phase 5)
       </div>
       <div class="footer-links">
         <a href="https://github.com/jeevan658482-creator/orbit--ai-/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>

@@ -1,11 +1,9 @@
-"""Foundational Phase 3 interfaces for Pop Agent reasoning, planning, and tool calls.
-
-Tool execution and computer control remain intentionally disabled until Phases 4-5.
-"""
+"""Typed contracts for Pop Agent reasoning, planning, tool calls, and checkpoints."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from enum import Enum
 from typing import Mapping, Protocol, Sequence
 from uuid import uuid4
 
@@ -14,9 +12,21 @@ from app.models.contracts import ModelDescriptor
 from app.security.boundaries import PromptInjectionGuard
 
 
+class StepStatus(str, Enum):
+    """Execution status of an individual planned step."""
+
+    PENDING = "pending"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    BLOCKED = "blocked"
+    CANCELLED = "cancelled"
+    SKIPPED = "skipped"
+
+
 @dataclass(frozen=True, slots=True)
 class ModelCapabilities:
-    """Detected model capabilities for future Pop reasoning and multimodal routing."""
+    """Detected model capabilities for Pop reasoning and multimodal routing."""
 
     supports_tools: bool = False
     supports_vision: bool = False
@@ -38,7 +48,7 @@ def detect_model_capabilities(model: ModelDescriptor | None) -> ModelCapabilitie
 
 @dataclass(frozen=True, slots=True)
 class ToolDefinition:
-    """Schema describing a future permission-gated Pop tool."""
+    """Schema describing a permission-gated Pop tool."""
 
     name: str
     description: str
@@ -48,7 +58,7 @@ class ToolDefinition:
 
 @dataclass(frozen=True, slots=True)
 class StructuredToolCall:
-    """Typed, boundary-validated tool invocation proposal (not executed in Phase 3)."""
+    """Typed, boundary-validated tool invocation proposal."""
 
     tool_name: str
     required_capability: Capability
@@ -62,23 +72,27 @@ class StructuredToolCall:
         PromptInjectionGuard.validate_action_arguments(self.arguments)
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(slots=True)
 class PlannedStep:
-    """Single reasoning/planning step proposed by a Pop planner."""
+    """Single step proposed by a Pop planner with mutable execution tracking."""
 
     step_id: str
     title: str
     description: str
     tool_call: StructuredToolCall | None = None
     requires_approval: bool = True
+    expected_outcome: str = ""
+    status: StepStatus = StepStatus.PENDING
+    result_summary: str = ""
+    retries: int = 0
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(slots=True)
 class TaskPlan:
-    """Structured task plan produced for user inspection before permission checks."""
+    """Structured task plan produced for user review and bounded Pop execution."""
 
     goal: str
-    steps: tuple[PlannedStep, ...]
+    steps: tuple[PlannedStep, ...] | list[PlannedStep]
     reasoning_summary: str
     model_capabilities: ModelCapabilities = field(default_factory=ModelCapabilities)
     plan_id: str = field(default_factory=lambda: f"plan_{uuid4().hex[:10]}")
@@ -86,7 +100,7 @@ class TaskPlan:
 
 
 class AgentPlanner(Protocol):
-    """Protocol for Pop task planners (execution deferred to Phases 4-5)."""
+    """Protocol for Pop task planners."""
 
     def create_plan(
         self,
@@ -96,11 +110,11 @@ class AgentPlanner(Protocol):
         model_capabilities: ModelCapabilities,
         cancellation_token: CancellationToken | None = None,
     ) -> TaskPlan:
-        """Produce a structured non-executing TaskPlan from user intent."""
+        """Produce a structured TaskPlan from user intent."""
 
 
 class Phase3PlanningFoundation:
-    """Read-only Phase 3 planning stub: builds inspection plans without tool execution."""
+    """Legacy read-only planning stub retained for Phase 3 compatibility tests."""
 
     def create_plan(
         self,
@@ -131,7 +145,7 @@ class Phase3PlanningFoundation:
             PlannedStep(
                 step_id="step_2",
                 title="Await Phase 4-5 permissioned execution runtime",
-                description="Computer control and automated command execution are disabled in Phase 3.",
+                description="Read-only inspection plan.",
                 tool_call=None,
                 requires_approval=True,
             ),
@@ -140,7 +154,7 @@ class Phase3PlanningFoundation:
             goal=clean_goal,
             steps=steps,
             reasoning_summary=(
-                "Phase 3 foundation plan generated without executing tools or system commands."
+                "Read-only planning stub generated without executing tools or system commands."
             ),
             model_capabilities=model_capabilities,
             executable_in_current_phase=False,

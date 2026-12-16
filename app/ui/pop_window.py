@@ -1,4 +1,4 @@
-"""Independent floating Pop Agent window, inline/modal permission controls, and manual tool runner."""
+"""Independent floating Pop Agent window with autonomous task engine, permissions, and history."""
 
 from __future__ import annotations
 
@@ -6,9 +6,10 @@ import json
 import time
 from datetime import datetime, timezone
 from threading import Event, Lock
+from typing import Callable
 from uuid import uuid4
 
-from PySide6.QtCore import QObject, Qt, QThread, Signal, Slot
+from PySide6.QtCore import QObject, Qt, QThread, QTimer, Signal, Slot
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QApplication,
@@ -29,18 +30,19 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.agent.contracts import Phase3PlanningFoundation, detect_model_capabilities
+from app.agent.contracts import PlannedStep, StepStatus, TaskPlan
+from app.agent.engine import AgentRunReport, PopAgentEngine
 from app.automation.executor import BrokeredToolExecutor, ToolExecutionResult
 from app.core.contracts import AssistantMode, CancellationToken, Capability, TaskContract, TaskState
 from app.core.lifecycle import EmergencyStopController, LifecycleError, TaskLifecycleManager
-from app.models.contracts import ModelDescriptor, ProviderId
-from app.models.providers import infer_model_capabilities
+from app.memory.storage import LocalStorage
+from app.models.contracts import ModelGenerationConfig, ProviderId
 from app.permissions.manager import PermissionManager, PermissionPolicy
-from app.permissions.models import ApprovalResponse, PermissionLevel, PermissionRequest
+from app.permissions.models import ApprovalResponse, AutonomyLevel, PermissionLevel, PermissionRequest
 from app.security.classification import EXPLICIT_CONFIRMATION_OPERATIONS, RiskLevel
 from app.sensors.screen import CapturedScreenshot
 from app.ui.floating_base import FloatingPopupBase
-from app.ui.workers import ToolExecutionWorker
+from app.ui.workers import AgentTaskWorker, ToolExecutionWorker
 
 
 class TrustedPermissionDialog(QDialog):
@@ -227,14 +229,15 @@ class QtApprovalPrompt(QObject):
 
 
 class PopAgentWindow(FloatingPopupBase):
-    """Independent floating Pop Agent window with manual tool execution, permissions, and stop."""
+    """Independent floating Pop Agent window with autonomous engine, manual tools, and history."""
 
     open_settings_requested = Signal()
     open_chat_requested = Signal()
+    autonomy_mode_changed = Signal(str)
     pin_toggled = Signal(bool)
 
-    DEFAULT_WIDTH = 740
-    DEFAULT_HEIGHT = 620
+    DEFAULT_WIDTH = 760
+    DEFAULT_HEIGHT = 650
 
     def __init__(
         self,
@@ -244,7 +247,9 @@ class PopAgentWindow(FloatingPopupBase):
         permission_manager: PermissionManager,
         policy: PermissionPolicy,
         tool_executor: BrokeredToolExecutor | None = None,
-        planner_foundation: Phase3PlanningFoundation | None = None,
+        agent_engine: PopAgentEngine | None = None,
+        storage: LocalStorage | None = None,
+        model_config_supplier: Callable[[], ModelGenerationConfig] | None = None,
         always_on_top: bool = True,
         animations_enabled: bool = True,
         shortcut_label: str = "Alt+Shift+Space",
@@ -260,21 +265,37 @@ class PopAgentWindow(FloatingPopupBase):
         self._permission_manager = permission_manager
         self._policy = policy
         self._tool_executor = tool_executor
-        self._planner = planner_foundation or Phase3PlanningFoundation()
+        self._agent_engine = agent_engine
+        self._storage = storage
+        self._model_config_supplier = model_config_supplier
+
         self._current_task: TaskContract | None = None
         self._history_tasks: list[TaskContract] = []
         self._selected_provider_id = ProviderId.LM_STUDIO
         self._selected_model_id = ""
         self._session_id = f"pop_ui_{uuid4().hex[:8]}"
+
         self._pending_request: PermissionRequest | None = None
         self._pending_tool_args: dict[str, object] = {}
         self._pending_tool_name: str = ""
+
         self._tool_thread: QThread | None = None
         self._tool_worker: ToolExecutionWorker | None = None
         self._tool_token: CancellationToken | None = None
 
+        self._agent_thread: QThread | None = None
+        self._agent_worker: AgentTaskWorker | None = None
+        self._pause_event = Event()
+        self._pause_event.set()
+        self._reviewed_bundle: tuple[object, TaskPlan, object] | None = None
+        self._run_started_monotonic: float | None = None
+
+        self._elapsed_timer = QTimer(self)
+        self._elapsed_timer.setInterval(500)
+        self._elapsed_timer.timeout.connect(self._update_elapsed_label)
+
         self.setObjectName("PopAgentWindow")
-        self.setMinimumSize(580, 480)
+        self.setMinimumSize(600, 510)
         self.resize(self.DEFAULT_WIDTH, self.DEFAULT_HEIGHT)
 
         # Header
@@ -283,8 +304,20 @@ class PopAgentWindow(FloatingPopupBase):
         self.title_label = QLabel("Pop Agent")
         self.title_label.setObjectName("TitleLabel")
 
-        self.mode_badge = QLabel("Manual Approved Actions Only")
-        self.mode_badge.setObjectName("StatusBadgeWarn")
+        self.autonomy_combo = QComboBox()
+        self.autonomy_combo.addItem("Manual", AutonomyLevel.MANUAL.value)
+        self.autonomy_combo.addItem("Assisted", AutonomyLevel.ASSISTED.value)
+        self.autonomy_combo.addItem("Autonomous", AutonomyLevel.AUTONOMOUS_BOUNDED.value)
+        a_idx = self.autonomy_combo.findData(self._policy.autonomy_level.value)
+        if a_idx >= 0:
+            self.autonomy_combo.setCurrentIndex(a_idx)
+        self.autonomy_combo.currentIndexChanged.connect(self._on_autonomy_combo_changed)
+
+        self.model_badge = QLabel("Model: None")
+        self.model_badge.setObjectName("HintLabel")
+
+        self.mode_badge = QLabel("Ready")
+        self.mode_badge.setObjectName("StatusBadgeSafe")
 
         self.screen_indicator = QLabel("Screen: Inactive")
         self.screen_indicator.setObjectName("StatusBadgeSafe")
@@ -311,6 +344,8 @@ class PopAgentWindow(FloatingPopupBase):
         self.hide_btn.clicked.connect(self.hide_floating)
 
         header.addWidget(self.title_label)
+        header.addWidget(self.autonomy_combo)
+        header.addWidget(self.model_badge)
         header.addWidget(self.mode_badge)
         header.addWidget(self.screen_indicator)
         header.addWidget(self.shortcut_hint)
@@ -321,65 +356,32 @@ class PopAgentWindow(FloatingPopupBase):
         header.addWidget(self.hide_btn)
         self.card_layout.addLayout(header)
 
-        # Task plan draft composer
+        # Task instruction composer
         task_box = QFrame()
         task_box.setObjectName("ComposerBox")
         task_layout = QHBoxLayout(task_box)
         task_layout.setContentsMargins(10, 7, 10, 7)
-        task_layout.setSpacing(8)
+        task_layout.setSpacing(6)
 
         self.task_input = QLineEdit()
-        self.task_input.setPlaceholderText(
-            "Task goal (Phase 4 runs manually approved individual tools; autonomous loop in Phase 5)…"
-        )
+        self.task_input.setPlaceholderText("Describe a task for Pop… (Plan to review, or Start Task)")
         self.task_input.returnPressed.connect(self.start_task)
+        self.task_input.textEdited.connect(self._invalidate_reviewed_plan)
+
+        self.plan_btn = QPushButton("Plan")
+        self.plan_btn.setToolTip("Generate and review task plan before execution")
+        self.plan_btn.clicked.connect(self.generate_plan_for_review)
 
         self.start_btn = QPushButton("Start Task")
         self.start_btn.setObjectName("PrimaryButton")
         self.start_btn.clicked.connect(self.start_task)
 
         task_layout.addWidget(self.task_input, 1)
+        task_layout.addWidget(self.plan_btn)
         task_layout.addWidget(self.start_btn)
         self.card_layout.addWidget(task_box)
 
-        # Manual Individual Tool Action Runner (Phase 4)
-        tool_box = QFrame()
-        tool_box.setObjectName("PanelBox")
-        tool_layout = QVBoxLayout(tool_box)
-        tool_layout.setContentsMargins(10, 8, 10, 8)
-        tool_layout.setSpacing(6)
-
-        tool_row = QHBoxLayout()
-        self.tool_combo = QComboBox()
-        if self._tool_executor is not None:
-            for spec in self._tool_executor.registry.list_tools():
-                self.tool_combo.addItem(f"{spec.name} [{spec.capability.value}]", spec.name)
-        self.tool_args_edit = QLineEdit()
-        self.tool_args_edit.setPlaceholderText('Arguments JSON, e.g. {"path": "..."} or {"target": "notepad.exe"}')
-
-        self.preview_action_btn = QPushButton("Preview Action")
-        self.preview_action_btn.clicked.connect(self.preview_selected_tool)
-
-        self.run_tool_btn = QPushButton("Run Approved Tool")
-        self.run_tool_btn.setObjectName("PrimaryButton")
-        self.run_tool_btn.clicked.connect(self.run_selected_tool)
-
-        tool_row.addWidget(self.tool_combo, 1)
-        tool_row.addWidget(self.tool_args_edit, 1)
-        tool_row.addWidget(self.preview_action_btn)
-        tool_row.addWidget(self.run_tool_btn)
-        tool_layout.addLayout(tool_row)
-
-        opts_row = QHBoxLayout()
-        self.dry_run_cb = QCheckBox("Dry-Run Mode (preview & audit without executing)")
-        self.dry_run_cb.setChecked(self._policy.dry_run)
-        self.dry_run_cb.toggled.connect(self._on_dry_run_toggled)
-        opts_row.addWidget(self.dry_run_cb)
-        opts_row.addStretch(1)
-        tool_layout.addLayout(opts_row)
-        self.card_layout.addWidget(tool_box)
-
-        # Inline Permission Request Card (visible when previewing/requesting an action)
+        # Inline Permission Request Card
         self.permission_card = QFrame()
         self.permission_card.setObjectName("PanelBox")
         self.permission_card.setVisible(False)
@@ -422,6 +424,15 @@ class PopAgentWindow(FloatingPopupBase):
         info_row.addWidget(self.current_action_label)
         status_layout.addLayout(info_row)
 
+        metrics_row = QHBoxLayout()
+        self.steps_count_label = QLabel("Completed: 0 · Remaining: 0")
+        self.steps_count_label.setObjectName("HintLabel")
+        self.elapsed_label = QLabel("Elapsed: 00:00")
+        self.elapsed_label.setObjectName("HintLabel")
+        metrics_row.addWidget(self.steps_count_label, 1)
+        metrics_row.addWidget(self.elapsed_label)
+        status_layout.addLayout(metrics_row)
+
         self.progress_bar = QProgressBar()
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
@@ -430,7 +441,6 @@ class PopAgentWindow(FloatingPopupBase):
 
         controls = QHBoxLayout()
         controls.setSpacing(8)
-
         self.pause_btn = QPushButton("Pause")
         self.pause_btn.clicked.connect(self.pause_current_task)
         self.resume_btn = QPushButton("Resume")
@@ -440,7 +450,6 @@ class PopAgentWindow(FloatingPopupBase):
         self.emergency_btn = QPushButton("Emergency Stop")
         self.emergency_btn.setObjectName("DangerButton")
         self.emergency_btn.clicked.connect(self.trigger_emergency_stop)
-
         self.reset_stop_btn = QPushButton("Reset Stop")
         self.reset_stop_btn.setVisible(False)
         self.reset_stop_btn.clicked.connect(self.reset_emergency_stop)
@@ -454,28 +463,69 @@ class PopAgentWindow(FloatingPopupBase):
         status_layout.addLayout(controls)
         self.card_layout.addWidget(status_panel)
 
-        # Tabs: Live Activity / Screenshot Preview / Permissions / Task History
+        # Tabs: Task Plan / Manual Tool / Activity / Screen / Permissions / History
         self.tabs = QTabWidget()
 
+        # Tab 1: Generated Task Plan & Final Summary
+        self.plan_tab = QWidget()
+        plan_layout = QVBoxLayout(self.plan_tab)
+        self.plan_list = QListWidget()
+        self.plan_list.setWordWrap(True)
+        self.plan_list.addItem("No task plan generated yet.")
+        self.final_summary_label = QLabel("Final summary: Ready.")
+        self.final_summary_label.setWordWrap(True)
+        self.final_summary_label.setObjectName("HintLabel")
+        plan_layout.addWidget(self.plan_list, 1)
+        plan_layout.addWidget(self.final_summary_label)
+        self.tabs.addTab(self.plan_tab, "Task Plan")
+
+        # Tab 2: Manual Single-Tool Runner (Phase 4)
+        self.manual_tab = QWidget()
+        tool_layout = QVBoxLayout(self.manual_tab)
+        tool_row = QHBoxLayout()
+        self.tool_combo = QComboBox()
+        if self._tool_executor is not None:
+            for spec in self._tool_executor.registry.list_tools():
+                self.tool_combo.addItem(f"{spec.name} [{spec.capability.value}]", spec.name)
+        self.tool_args_edit = QLineEdit()
+        self.tool_args_edit.setPlaceholderText('Arguments JSON, e.g. {"path": "..."} or {"url": "https://..."}')
+        self.preview_action_btn = QPushButton("Preview Action")
+        self.preview_action_btn.clicked.connect(self.preview_selected_tool)
+        self.run_tool_btn = QPushButton("Run Approved Tool")
+        self.run_tool_btn.setObjectName("PrimaryButton")
+        self.run_tool_btn.clicked.connect(self.run_selected_tool)
+        tool_row.addWidget(self.tool_combo, 1)
+        tool_row.addWidget(self.tool_args_edit, 1)
+        tool_row.addWidget(self.preview_action_btn)
+        tool_row.addWidget(self.run_tool_btn)
+        self.dry_run_cb = QCheckBox("Dry-Run Mode (preview & audit without executing)")
+        self.dry_run_cb.setChecked(self._policy.dry_run)
+        self.dry_run_cb.toggled.connect(self._on_dry_run_toggled)
+        tool_layout.addLayout(tool_row)
+        tool_layout.addWidget(self.dry_run_cb)
+        tool_layout.addStretch(1)
+        self.tabs.addTab(self.manual_tab, "Manual Tool")
+
+        # Tab 3: Activity History
         self.activity_list = QListWidget()
         self.activity_list.setWordWrap(True)
-        self.tabs.addTab(self.activity_list, "Activity History")
+        self.tabs.addTab(self.activity_list, "Activity")
 
+        # Tab 4: Screenshot Preview
         self.screen_tab = QWidget()
         screen_layout = QVBoxLayout(self.screen_tab)
         self.screen_meta_label = QLabel("No screenshot captured yet. Captures occur only on explicit approval.")
         self.screen_meta_label.setWordWrap(True)
         self.screen_preview_label = QLabel("Screenshot preview unavailable")
         self.screen_preview_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.screen_preview_label.setMinimumHeight(140)
+        self.screen_preview_label.setMinimumHeight(120)
         screen_layout.addWidget(self.screen_meta_label)
         screen_layout.addWidget(self.screen_preview_label, 1)
-        self.tabs.addTab(self.screen_tab, "Screen Preview")
+        self.tabs.addTab(self.screen_tab, "Screen")
 
+        # Tab 5: Permissions Summary
         self.permission_panel = QWidget()
         perm_layout = QVBoxLayout(self.permission_panel)
-        perm_layout.setContentsMargins(6, 6, 6, 6)
-        perm_layout.setSpacing(8)
         self.perm_summary_label = QLabel()
         self.perm_summary_label.setWordWrap(True)
         self.perm_requests_list = QListWidget()
@@ -484,9 +534,22 @@ class PopAgentWindow(FloatingPopupBase):
         perm_layout.addWidget(self.perm_requests_list, 1)
         self.tabs.addTab(self.permission_panel, "Permissions")
 
+        # Tab 6: SQLite Task History
+        self.history_tab = QWidget()
+        hist_layout = QVBoxLayout(self.history_tab)
+        hist_btns = QHBoxLayout()
+        self.delete_task_hist_btn = QPushButton("Delete Selected")
+        self.delete_task_hist_btn.clicked.connect(self.delete_selected_task_history)
+        self.clear_task_hist_btn = QPushButton("Clear Task History")
+        self.clear_task_hist_btn.clicked.connect(self.clear_all_task_history)
+        hist_btns.addStretch(1)
+        hist_btns.addWidget(self.delete_task_hist_btn)
+        hist_btns.addWidget(self.clear_task_hist_btn)
         self.history_list = QListWidget()
         self.history_list.setWordWrap(True)
-        self.tabs.addTab(self.history_list, "Task History")
+        hist_layout.addLayout(hist_btns)
+        hist_layout.addWidget(self.history_list, 1)
+        self.tabs.addTab(self.history_tab, "Task History")
 
         self.card_layout.addWidget(self.tabs, 1)
 
@@ -499,12 +562,31 @@ class PopAgentWindow(FloatingPopupBase):
         )
         self.card_layout.addLayout(footer)
 
-        self._log_activity("Pop Agent Phase 4 ready. All sensitive permissions default to Denied.")
+        self._log_activity("Pop Agent Phase 5 ready. Sensitive permissions default to Denied.")
         self.refresh_permission_summary()
+        self._refresh_history()
         self._sync_control_states()
 
     def update_shortcut_label(self, shortcut: str) -> None:
         self.shortcut_hint.setText(shortcut)
+
+    def sync_autonomy_from_policy(self) -> None:
+        self.autonomy_combo.blockSignals(True)
+        idx = self.autonomy_combo.findData(self._policy.autonomy_level.value)
+        if idx >= 0:
+            self.autonomy_combo.setCurrentIndex(idx)
+        self.autonomy_combo.blockSignals(False)
+        self.refresh_permission_summary()
+
+    def _on_autonomy_combo_changed(self) -> None:
+        raw = str(self.autonomy_combo.currentData())
+        self._policy.autonomy_level = AutonomyLevel(raw)
+        self.autonomy_mode_changed.emit(raw)
+        self.refresh_permission_summary()
+        self._log_activity(f"Autonomy mode changed to '{raw}'.")
+
+    def _invalidate_reviewed_plan(self) -> None:
+        self._reviewed_bundle = None
 
     def _on_pin_toggled(self, checked: bool) -> None:
         self.pin_btn.setText("Pinned" if checked else "Pin")
@@ -519,6 +601,12 @@ class PopAgentWindow(FloatingPopupBase):
         stamp = datetime.now(timezone.utc).strftime("%H:%M:%S UTC")
         self.activity_list.addItem(QListWidgetItem(f"[{stamp}] {message}"))
         self.activity_list.scrollToBottom()
+
+    def _update_elapsed_label(self) -> None:
+        if self._run_started_monotonic is None:
+            return
+        secs = int(max(0.0, time.monotonic() - self._run_started_monotonic))
+        self.elapsed_label.setText(f"Elapsed: {secs // 60:02d}:{secs % 60:02d}")
 
     def refresh_permission_summary(self) -> None:
         denied = sum(
@@ -545,29 +633,63 @@ class PopAgentWindow(FloatingPopupBase):
 
     def _refresh_history(self) -> None:
         self.history_list.clear()
+        if self._storage is not None:
+            runs = self._storage.list_task_runs(limit=50)
+            if runs:
+                for run in runs:
+                    item = QListWidgetItem(
+                        f"{run.task_id} · [{run.status}] · ({run.duration_seconds:.1f}s) · {run.instruction}"
+                    )
+                    item.setData(Qt.ItemDataRole.UserRole, run.task_id)
+                    self.history_list.addItem(item)
+                return
         if not self._history_tasks:
-            self.history_list.addItem("No tasks created in this session.")
+            self.history_list.addItem("No tasks recorded yet.")
             return
         for task in reversed(self._history_tasks):
-            self.history_list.addItem(f"{task.task_id} · [{task.state.value}] · {task.goal}")
+            item = QListWidgetItem(f"{task.task_id} · [{task.state.value}] · {task.goal}")
+            item.setData(Qt.ItemDataRole.UserRole, task.task_id)
+            self.history_list.addItem(item)
+
+    def delete_selected_task_history(self) -> None:
+        item = self.history_list.currentItem()
+        if item is None or self._storage is None:
+            return
+        tid = item.data(Qt.ItemDataRole.UserRole)
+        if tid:
+            self._storage.delete_task_run(str(tid))
+            self._refresh_history()
+
+    def clear_all_task_history(self) -> None:
+        if self._storage is not None:
+            self._storage.clear_task_runs()
+        self._history_tasks.clear()
+        self._refresh_history()
 
     def _sync_control_states(self) -> None:
         stopped_global = self._emergency_stop.is_engaged
         busy_tool = self._tool_thread is not None
+        busy_agent = self._agent_thread is not None
+        busy = busy_tool or busy_agent
         task = self._current_task
         state = task.state if task is not None else None
 
-        self.start_btn.setEnabled(not stopped_global)
-        self.run_tool_btn.setEnabled(not stopped_global and not busy_tool and self._tool_executor is not None)
+        self.start_btn.setEnabled(not stopped_global and not busy)
+        self.plan_btn.setEnabled(not stopped_global and not busy)
+        self.run_tool_btn.setEnabled(not stopped_global and not busy and self._tool_executor is not None)
         self.preview_action_btn.setEnabled(not stopped_global and self._tool_executor is not None)
         self.pause_btn.setEnabled(
-            not stopped_global and state in {TaskState.CREATED, TaskState.AWAITING_APPROVAL, TaskState.RUNNING}
+            not stopped_global
+            and self._pause_event.is_set()
+            and (busy_agent or state in {TaskState.CREATED, TaskState.AWAITING_APPROVAL, TaskState.RUNNING})
         )
-        self.resume_btn.setEnabled(not stopped_global and state == TaskState.PAUSED)
+        self.resume_btn.setEnabled(
+            not stopped_global and (not self._pause_event.is_set() or state == TaskState.PAUSED)
+        )
         self.stop_btn.setEnabled(
             not stopped_global
             and (
-                busy_tool
+                busy
                 or state in {TaskState.CREATED, TaskState.AWAITING_APPROVAL, TaskState.RUNNING, TaskState.PAUSED}
             )
         )
@@ -576,12 +698,16 @@ class PopAgentWindow(FloatingPopupBase):
         if stopped_global:
             self.mode_badge.setText("EMERGENCY STOPPED")
             self.mode_badge.setObjectName("StatusBadgeDanger")
-        else:
-            self.mode_badge.setText("Manual Approved Actions Only")
+        elif busy_agent:
+            self.mode_badge.setText("Executing")
             self.mode_badge.setObjectName("StatusBadgeWarn")
+        else:
+            self.mode_badge.setText("Ready")
+            self.mode_badge.setObjectName("StatusBadgeSafe")
         self.mode_badge.style().unpolish(self.mode_badge)
         self.mode_badge.style().polish(self.mode_badge)
 
+    # --- Manual tool runner (Phase 4) ---
     def _parse_tool_args(self) -> dict[str, object] | None:
         raw = self.tool_args_edit.text().strip()
         if not raw:
@@ -592,7 +718,7 @@ class PopAgentWindow(FloatingPopupBase):
             self._log_activity(f"Invalid tool arguments JSON: {exc}")
             return None
         if not isinstance(parsed, dict):
-            self._log_activity("Tool arguments must be a JSON object (e.g. {\"path\": \"...\"}). ")
+            self._log_activity("Tool arguments must be a JSON object.")
             return None
         return parsed
 
@@ -685,8 +811,7 @@ class PopAgentWindow(FloatingPopupBase):
         self._emergency_stop.register_token(token)
         task_id = self._current_task.task_id if self._current_task else f"manual_{uuid4().hex[:8]}"
 
-        is_screen = tool_name.startswith("capture_")
-        if is_screen:
+        if tool_name.startswith("capture_"):
             self._set_screen_indicator(True)
 
         self.current_action_label.setText(f"Running: {tool_name}…")
@@ -704,9 +829,7 @@ class PopAgentWindow(FloatingPopupBase):
         )
         worker.moveToThread(thread)
         thread.started.connect(worker.run)
-        worker.execution_completed.connect(
-            self._on_tool_completed, Qt.ConnectionType.QueuedConnection
-        )
+        worker.execution_completed.connect(self._on_tool_completed, Qt.ConnectionType.QueuedConnection)
         worker.finished.connect(thread.quit)
         worker.finished.connect(worker.deleteLater)
         thread.finished.connect(self._clear_tool_refs, Qt.ConnectionType.QueuedConnection)
@@ -753,24 +876,200 @@ class PopAgentWindow(FloatingPopupBase):
         self._tool_token = None
         self._sync_control_states()
 
+    # --- Autonomous Task Planning & Execution (Phase 5) ---
+    def _current_model_config(self) -> ModelGenerationConfig:
+        if self._model_config_supplier is not None:
+            return self._model_config_supplier()
+        return ModelGenerationConfig(
+            provider_id=self._selected_provider_id,
+            model=self._selected_model_id,
+            endpoint="http://127.0.0.1:1234/v1",
+        )
+
+    def generate_plan_for_review(self) -> None:
+        self._launch_agent_run(plan_only=True)
+
+    def start_task(self) -> None:
+        self._launch_agent_run(plan_only=False)
+
+    def _launch_agent_run(self, *, plan_only: bool) -> None:
+        instruction = self.task_input.text().strip()
+        if not instruction:
+            self._log_activity("Enter a task instruction before starting.")
+            return
+        if self._emergency_stop.is_engaged:
+            self._log_activity("Blocked: Emergency Stop is active. Reset explicitly first.")
+            return
+        if self._agent_thread is not None:
+            return
+
+        try:
+            task = self._lifecycle.create_task(AssistantMode.POP, instruction)
+        except LifecycleError as exc:
+            self._log_activity(f"Cannot create task: {exc}")
+            return
+
+        self._current_task = task
+        self._history_tasks.append(task)
+        cfg = self._current_model_config()
+
+        # If no AI model is configured and no reviewed plan is loaded, stay honest and pause.
+        if self._agent_engine is None or (not cfg.model.strip() and self._reviewed_bundle is None):
+            self._lifecycle.transition(task.task_id, TaskState.PAUSED)
+            self.current_task_label.setText(f"Current task: {task.goal}")
+            self.current_action_label.setText(
+                "Action: No AI model configured (select model in Settings -> AI Providers)"
+            )
+            self.progress_bar.setValue(0)
+            self.progress_bar.setFormat("Paused — Select AI Model or use Manual Tool")
+            self.final_summary_label.setText(
+                "Final summary: Paused without execution because no AI model is configured."
+            )
+            self._log_activity(
+                f"Registered {task.task_id}: '{task.goal}'. No AI model selected; paused safely."
+            )
+            self._refresh_history()
+            self._sync_control_states()
+            return
+
+        self._pause_event.set()
+        self.current_task_label.setText(f"Current task: {task.goal}")
+        self.current_action_label.setText("Current action: Planning…")
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setValue(0)
+        self.progress_bar.setFormat("0% — Planning")
+        self.final_summary_label.setText("Final summary: Running…")
+        self._run_started_monotonic = time.monotonic()
+        self._elapsed_timer.start()
+        self.tabs.setCurrentWidget(self.plan_tab)
+
+        bundle = self._reviewed_bundle if not plan_only else None
+        if not plan_only:
+            self._reviewed_bundle = None
+
+        thread = QThread(self)
+        worker = AgentTaskWorker(
+            engine=self._agent_engine,
+            instruction=instruction,
+            task=task,
+            session_id=self._session_id,
+            model_config=cfg,
+            pause_event=self._pause_event,
+            pre_planned=bundle,
+            plan_only=plan_only,
+        )
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.status_changed.connect(self._on_agent_status, Qt.ConnectionType.QueuedConnection)
+        worker.plan_ready.connect(self._on_agent_plan_ready, Qt.ConnectionType.QueuedConnection)
+        worker.step_updated.connect(self._on_agent_step_updated, Qt.ConnectionType.QueuedConnection)
+        worker.run_completed.connect(self._on_agent_completed, Qt.ConnectionType.QueuedConnection)
+        worker.run_failed.connect(self._on_agent_failed, Qt.ConnectionType.QueuedConnection)
+        worker.finished.connect(thread.quit)
+        worker.finished.connect(worker.deleteLater)
+        thread.finished.connect(self._clear_agent_refs, Qt.ConnectionType.QueuedConnection)
+        thread.finished.connect(thread.deleteLater)
+
+        self._agent_thread = thread
+        self._agent_worker = worker
+        self._sync_control_states()
+        thread.start()
+
+    @Slot(str)
+    def _on_agent_status(self, message: str) -> None:
+        self.current_action_label.setText(f"Current action: {message}")
+        self._log_activity(message)
+
+    @Slot(object)
+    def _on_agent_plan_ready(self, plan_obj: object) -> None:
+        if not isinstance(plan_obj, TaskPlan):
+            return
+        self._render_plan(plan_obj)
+
+    @Slot(int, object)
+    def _on_agent_step_updated(self, index: int, step_obj: object) -> None:
+        del index
+        if isinstance(step_obj, PlannedStep):
+            if self._current_task is not None:
+                self._log_activity(
+                    f"[{step_obj.status.value.upper()}] {step_obj.step_id}: {step_obj.title}"
+                    + (f" — {step_obj.result_summary}" if step_obj.result_summary else "")
+                )
+        if self._reviewed_bundle is not None:
+            self._render_plan(self._reviewed_bundle[1])
+
+    def _render_plan(self, plan: TaskPlan) -> None:
+        self.plan_list.clear()
+        total = len(plan.steps)
+        completed = sum(1 for s in plan.steps if s.status == StepStatus.COMPLETED)
+        remaining = max(0, total - completed)
+        for s in plan.steps:
+            tool = s.tool_call.tool_name if s.tool_call else "none"
+            self.plan_list.addItem(f"[{s.status.value.upper()}] {s.step_id} ({tool}): {s.title}")
+        pct = int((completed / total) * 100) if total else 0
+        self.progress_bar.setValue(pct)
+        self.progress_bar.setFormat(f"{pct}% ({completed}/{total} steps)")
+        self.steps_count_label.setText(f"Completed: {completed} · Remaining: {remaining}")
+
+    @Slot(object)
+    def _on_agent_completed(self, payload: object) -> None:
+        self._elapsed_timer.stop()
+        self._update_elapsed_label()
+        if isinstance(payload, tuple) and len(payload) == 3 and isinstance(payload[1], TaskPlan):
+            self._reviewed_bundle = payload
+            plan = payload[1]
+            self._render_plan(plan)
+            self.current_action_label.setText("Plan ready for review (click Start Task to execute)")
+            self.final_summary_label.setText(
+                f"Plan ready: {len(plan.steps)} step(s). Review above and click Start Task to execute."
+            )
+            self._log_activity(f"Generated plan with {len(plan.steps)} step(s) for review.")
+            return
+
+        if isinstance(payload, AgentRunReport):
+            if payload.plan is not None:
+                self._render_plan(payload.plan)
+            self.current_action_label.setText(f"Finished: {payload.status.value}")
+            self.final_summary_label.setText(f"Final summary: {payload.final_summary}")
+            self._log_activity(payload.final_summary)
+            self._refresh_history()
+            self.refresh_permission_summary()
+
+    @Slot(str)
+    def _on_agent_failed(self, err: str) -> None:
+        self._elapsed_timer.stop()
+        self._update_elapsed_label()
+        self.current_action_label.setText("Action: Planning / execution blocked")
+        self.progress_bar.setValue(0)
+        self.progress_bar.setFormat("Blocked")
+        self.final_summary_label.setText(f"Final summary: Blocked — {err}")
+        self._log_activity(f"[BLOCKED] {err}")
+        self._refresh_history()
+
+    @Slot()
+    def _clear_agent_refs(self) -> None:
+        self._agent_thread = None
+        self._agent_worker = None
+        self._sync_control_states()
+
     def wait_for_tool_idle(self, timeout_ms: int = 2000) -> None:
         deadline = time.monotonic() + (timeout_ms / 1000.0)
-        while self._tool_thread is not None and time.monotonic() < deadline:
-            try:
-                if not self._tool_thread.isRunning():
-                    break
-            except RuntimeError:
-                break
+        while (self._tool_thread is not None or self._agent_thread is not None) and time.monotonic() < deadline:
             QApplication.processEvents()
             time.sleep(0.01)
         QApplication.processEvents()
-        if self._tool_thread is not None:
-            try:
-                self._tool_thread.quit()
-                self._tool_thread.wait(250)
-            except RuntimeError:
-                pass
-            self._clear_tool_refs()
+        for t_attr, clear_fn in (
+            ("_tool_thread", self._clear_tool_refs),
+            ("_agent_thread", self._clear_agent_refs),
+        ):
+            thread = getattr(self, t_attr)
+            if thread is not None:
+                try:
+                    thread.quit()
+                    thread.wait(250)
+                except RuntimeError:
+                    pass
+                clear_fn()
 
     def _set_screen_indicator(self, active: bool) -> None:
         if active:
@@ -797,104 +1096,56 @@ class PopAgentWindow(FloatingPopupBase):
         )
         self.tabs.setCurrentWidget(self.screen_tab)
 
-    def start_task(self) -> None:
-        instruction = self.task_input.text().strip()
-        if not instruction:
-            self._log_activity("Enter a task instruction before starting.")
-            return
-        if self._emergency_stop.is_engaged:
-            self._log_activity("Blocked: Emergency Stop is active. Reset explicitly first.")
-            return
-
-        try:
-            task = self._lifecycle.create_task(AssistantMode.POP, instruction)
-        except LifecycleError as exc:
-            self._log_activity(f"Cannot create task: {exc}")
-            return
-
-        tools, vision = infer_model_capabilities(
-            self._selected_model_id or "default", self._selected_provider_id
-        )
-        caps = detect_model_capabilities(
-            ModelDescriptor(
-                model_id=self._selected_model_id or "unconfigured",
-                provider_id=self._selected_provider_id,
-                supports_tools=tools,
-                supports_vision=vision,
-            )
-        )
-        plan = self._planner.create_plan(
-            instruction,
-            available_tools=(),
-            model_capabilities=caps,
-            cancellation_token=task.cancellation,
-        )
-        self._lifecycle.transition(task.task_id, TaskState.PAUSED)
-        self._current_task = task
-        self._history_tasks.append(task)
-        self.task_input.clear()
-
-        self.current_task_label.setText(f"Current task: {task.goal}")
-        self.current_action_label.setText("Action: Manual tools only (Autonomous loop in Phase 5)")
-        self.progress_bar.setValue(0)
-        self.progress_bar.setFormat("Paused — Use Manual Tool Runner above")
-
-        self._log_activity(
-            f"Registered {task.task_id} ({plan.plan_id}): '{task.goal}'. "
-            "Use 'Preview Action' / 'Run Approved Tool' for individual approved actions."
-        )
-        self._refresh_history()
-        self._sync_control_states()
-
     def set_model_context(self, provider_id: str, model_id: str) -> None:
         try:
             self._selected_provider_id = ProviderId(provider_id)
         except ValueError:
             self._selected_provider_id = ProviderId.LM_STUDIO
         self._selected_model_id = model_id.strip()
+        self.model_badge.setText(f"Model: {self._selected_model_id or 'None'}")
 
     def pause_current_task(self) -> None:
-        if self._current_task is None:
-            return
-        try:
-            self._lifecycle.transition(self._current_task.task_id, TaskState.PAUSED)
-            self.current_action_label.setText("Action: Paused by user")
-            self.progress_bar.setFormat("Paused")
-            self._log_activity(f"Paused {self._current_task.task_id}.")
-        except LifecycleError as exc:
-            self._log_activity(f"Pause ignored: {exc}")
+        self._pause_event.clear()
+        if self._current_task is not None:
+            try:
+                self._lifecycle.transition(self._current_task.task_id, TaskState.PAUSED)
+            except LifecycleError:
+                pass
+        self.current_action_label.setText("Action: Paused by user")
+        self._log_activity("Paused task execution.")
         self._refresh_history()
         self._sync_control_states()
 
     def resume_current_task(self) -> None:
-        if self._current_task is None:
-            return
-        try:
-            self._lifecycle.transition(self._current_task.task_id, TaskState.AWAITING_APPROVAL)
-            self.current_action_label.setText("Action: Ready for manually approved tool actions")
-            self.progress_bar.setFormat("Awaiting manual approval")
-            self._log_activity(f"Resumed {self._current_task.task_id}.")
-        except LifecycleError as exc:
-            self._log_activity(f"Resume ignored: {exc}")
+        self._pause_event.set()
+        if self._current_task is not None and self._current_task.state == TaskState.PAUSED:
+            try:
+                self._lifecycle.transition(self._current_task.task_id, TaskState.RUNNING)
+            except LifecycleError:
+                pass
+        self.current_action_label.setText("Action: Resumed")
+        self._log_activity("Resumed task execution.")
         self._refresh_history()
         self._sync_control_states()
 
     def stop_current_task(self) -> None:
+        self._pause_event.set()
         if self._tool_token is not None:
             self._tool_token.cancel("Stopped by user in Pop UI")
         if self._current_task is not None:
             try:
                 self._lifecycle.cancel_task(self._current_task.task_id, "Stopped by user in Pop UI")
                 self.current_action_label.setText("Action: Stopped by user")
-                self.progress_bar.setValue(0)
                 self.progress_bar.setFormat("Stopped")
                 self._log_activity(f"Stopped {self._current_task.task_id}.")
             except LifecycleError as exc:
                 self._log_activity(f"Stop ignored: {exc}")
+        self._elapsed_timer.stop()
         self._refresh_history()
         self._sync_control_states()
 
     def trigger_emergency_stop(self) -> None:
+        self._pause_event.set()
         self.permission_card.setVisible(False)
         self._pending_request = None
         prompt = self._permission_manager._approval_prompt  # noqa: SLF001
@@ -904,12 +1155,13 @@ class PopAgentWindow(FloatingPopupBase):
             self._tool_token.cancel("EMERGENCY STOP")
         self._lifecycle.trigger_emergency_stop("User triggered Emergency Stop")
         self._set_screen_indicator(False)
+        self._elapsed_timer.stop()
         self.current_action_label.setText("Action: EMERGENCY STOPPED")
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
         self.progress_bar.setFormat("Emergency Stopped")
         self._log_activity(
-            "EMERGENCY STOP engaged: tasks halted, capture stopped, inputs released; explicit reset required."
+            "EMERGENCY STOP engaged: tasks halted, capture/browser stopped, inputs released; explicit reset required."
         )
         self._refresh_history()
         self._sync_control_states()

@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+from threading import Event
 from typing import Mapping, Sequence
 
 from PySide6.QtCore import QObject, Signal, Slot
 
+from app.agent.contracts import PlannedStep, TaskPlan
+from app.agent.engine import AgentCallbacks, AgentRunReport, PopAgentEngine
+from app.agent.planner import PlanningTelemetry
 from app.automation.executor import BrokeredToolExecutor, ToolExecutionResult
 from app.chat.interface import ChatMessage, ChatService
-from app.core.contracts import AssistantMode, CancellationToken
+from app.core.contracts import AssistantMode, CancellationToken, TaskContract
 from app.models.contracts import (
     AIProviderError,
+    ModelDescriptor,
     ModelGenerationConfig,
     RequestCancelledError,
 )
@@ -128,3 +133,82 @@ class ToolExecutionWorker(QObject):
         )
         self.execution_completed.emit(result)
         self.finished.emit()
+
+
+class AgentTaskWorker(QObject):
+    """Runs PopAgentEngine planning and execution asynchronously off the UI thread."""
+
+    status_changed = Signal(str)
+    plan_ready = Signal(object)
+    step_updated = Signal(int, object)
+    run_completed = Signal(object)
+    run_failed = Signal(str)
+    finished = Signal()
+
+    def __init__(
+        self,
+        *,
+        engine: PopAgentEngine,
+        instruction: str,
+        task: TaskContract,
+        session_id: str,
+        model_config: ModelGenerationConfig,
+        model_descriptor: ModelDescriptor | None = None,
+        pause_event: Event,
+        pre_planned: tuple[object, TaskPlan, object] | None = None,
+        plan_only: bool = False,
+    ) -> None:
+        super().__init__()
+        self._engine = engine
+        self._instruction = instruction
+        self._task = task
+        self._session_id = session_id
+        self._model_config = model_config
+        self._model_descriptor = model_descriptor
+        self._pause_event = pause_event
+        self._pre_planned = pre_planned
+        self._plan_only = plan_only
+
+    @Slot()
+    def run(self) -> None:
+        try:
+            telemetry = PlanningTelemetry()
+            if self._pre_planned is not None:
+                objective, plan, caps = self._pre_planned
+                telemetry.ai_requests = 1
+            else:
+                self.status_changed.emit("Understanding objective & generating task plan…")
+                objective, plan, caps = self._engine.prepare_plan(
+                    self._instruction,
+                    task=self._task,
+                    session_id=self._session_id,
+                    model_config=self._model_config,
+                    model_descriptor=self._model_descriptor,
+                    telemetry=telemetry,
+                )
+            self.plan_ready.emit(plan)
+            if self._plan_only:
+                self.run_completed.emit((objective, plan, caps))
+                return
+
+            callbacks = AgentCallbacks(
+                on_status=lambda msg: self.status_changed.emit(msg),
+                on_plan_ready=lambda p: self.plan_ready.emit(p),
+                on_step_started=lambda idx, st: self.step_updated.emit(idx, st),
+                on_step_finished=lambda idx, st: self.step_updated.emit(idx, st),
+            )
+            report: AgentRunReport = self._engine.run_plan(
+                task=self._task,
+                objective=objective,
+                plan=plan,
+                capabilities=caps,
+                session_id=self._session_id,
+                pause_event=self._pause_event,
+                telemetry=telemetry,
+                callbacks=callbacks,
+            )
+            self.run_completed.emit(report)
+        except Exception as exc:
+            self.run_failed.emit(str(exc))
+        finally:
+            self.finished.emit()

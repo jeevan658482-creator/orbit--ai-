@@ -10,4 +10,5 @@ dependencies = [
     "pywinauto>=0.6.9",
     "pywin32>=312",
     "send2trash>=2.2.0",
+    "playwright>=1.66.0",
 ]

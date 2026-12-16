@@ -13,6 +13,7 @@ from app.automation.apps_and_windows import (
     read_accessible_elements,
     switch_to_window,
 )
+from app.automation.browser import BrowserService
 from app.automation.clipboard import ClipboardController
 from app.automation.files import ControlledFileManager
 from app.automation.input_control import InputController
@@ -79,6 +80,7 @@ def build_default_tool_registry(
     clipboard: ClipboardController,
     file_manager: ControlledFileManager,
     screen_service: ScreenCaptureService,
+    browser_service: BrowserService | None = None,
 ) -> ToolRegistry:
     """Construct the centralized Phase 4 tool registry."""
     registry = ToolRegistry()
@@ -403,5 +405,61 @@ def build_default_tool_registry(
             handler=lambda args, _t: file_manager.delete_to_recycle_bin(str(args["path"])),
         )
     )
+
+    if browser_service is not None:
+        registry.register(
+            ToolSpec(
+                name="browser_open_url",
+                capability=Capability.BROWSER_AUTOMATION,
+                operation="browser_open_url",
+                description="Open an HTTP/HTTPS website in an isolated browser session.",
+                required_args=("url",),
+                handler=lambda args, _t: browser_service.open_url(str(args["url"])),
+            )
+        )
+        registry.register(
+            ToolSpec(
+                name="browser_get_page_info",
+                capability=Capability.BROWSER_AUTOMATION,
+                operation="browser_get_page_info",
+                description="Read structured title, links, inputs, and text from the active isolated browser page.",
+                default_target="browser_page",
+                handler=lambda _a, _t: browser_service.get_page_info(),
+            )
+        )
+        registry.register(
+            ToolSpec(
+                name="browser_click_element",
+                capability=Capability.BROWSER_AUTOMATION,
+                operation="browser_click_element",
+                description="Click an element on the active isolated browser page by selector.",
+                required_args=("selector",),
+                default_target="browser_page",
+                handler=lambda args, _t: browser_service.click_element(str(args["selector"])),
+            )
+        )
+        registry.register(
+            ToolSpec(
+                name="browser_fill_input",
+                capability=Capability.BROWSER_AUTOMATION,
+                operation="browser_fill_input",
+                description="Fill a form input on the active isolated browser page.",
+                required_args=("selector", "value"),
+                default_target="browser_page",
+                handler=lambda args, _t: browser_service.fill_input(
+                    str(args["selector"]), str(args["value"])
+                ),
+            )
+        )
+        registry.register(
+            ToolSpec(
+                name="browser_close",
+                capability=Capability.BROWSER_AUTOMATION,
+                operation="browser_close",
+                description="Close the isolated browser session.",
+                default_target="browser_session",
+                handler=lambda _a, _t: browser_service.close(),
+            )
+        )
 
     return registry

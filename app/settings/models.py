@@ -85,7 +85,7 @@ class OrbitSettings:
     offline_mode: bool = False
 
     # Permissions & Security Boundaries
-    autonomy_level: str = AutonomyLevel.MANUAL.value
+    autonomy_level: str = AutonomyLevel.ASSISTED.value
     capability_levels: dict[str, str] = field(default_factory=default_capability_settings)
     authorized_apps: list[str] = field(default_factory=default_authorized_apps)
     allowed_directories: list[str] = field(default_factory=list)
@@ -211,10 +211,10 @@ class OrbitSettings:
 
         settings.offline_mode = bool(data.get("offline_mode", False))
 
-        raw_autonomy = str(data.get("autonomy_level", AutonomyLevel.MANUAL.value))
+        raw_autonomy = str(data.get("autonomy_level", AutonomyLevel.ASSISTED.value))
         valid_autonomies = {lvl.value for lvl in AutonomyLevel}
         settings.autonomy_level = (
-            raw_autonomy if raw_autonomy in valid_autonomies else AutonomyLevel.MANUAL.value
+            raw_autonomy if raw_autonomy in valid_autonomies else AutonomyLevel.ASSISTED.value
         )
 
         raw_caps = data.get("capability_levels")

@@ -40,7 +40,7 @@ class ChatAndBootstrapTests(unittest.TestCase):
                 summary = ctx.status_summary()
                 self.assertEqual(summary["application"], "Orbit")
                 self.assertEqual(summary["version"], "0.1.0")
-                self.assertEqual(summary["autonomy_level"], AutonomyLevel.MANUAL.value)
+                self.assertEqual(summary["autonomy_level"], AutonomyLevel.ASSISTED.value)
                 self.assertEqual(summary["capabilities_denied_by_default"], len(Capability))
                 self.assertFalse(summary["chat_has_computer_control"])
                 self.assertFalse(summary["runtime_active"])

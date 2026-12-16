@@ -11,6 +11,14 @@ from app.automation.apps_and_windows import (
     read_accessible_elements,
     switch_to_window,
 )
+from app.automation.browser import (
+    BrowserAutomationError,
+    BrowserBackend,
+    BrowserPageSnapshot,
+    BrowserService,
+    PlaywrightBrowserBackend,
+    validate_browser_url,
+)
 from app.automation.clipboard import ClipboardController, ClipboardError
 from app.automation.executor import BrokeredToolExecutor, ExecutionLimits, ToolExecutionResult
 from app.automation.files import ControlledFileManager, FileEntryInfo
@@ -19,6 +27,10 @@ from app.automation.registry import ToolRegistry, ToolSpec, build_default_tool_r
 
 __all__ = [
     "BrokeredToolExecutor",
+    "BrowserAutomationError",
+    "BrowserBackend",
+    "BrowserPageSnapshot",
+    "BrowserService",
     "ClipboardController",
     "ClipboardError",
     "ControlledFileManager",
@@ -26,6 +38,7 @@ __all__ = [
     "FileEntryInfo",
     "InputController",
     "InstalledAppInfo",
+    "PlaywrightBrowserBackend",
     "RunningAppInfo",
     "ToolExecutionResult",
     "ToolRegistry",
@@ -38,4 +51,5 @@ __all__ = [
     "open_application",
     "read_accessible_elements",
     "switch_to_window",
+    "validate_browser_url",
 ]

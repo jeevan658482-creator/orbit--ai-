@@ -1,11 +1,15 @@
-"""Application composition root for Orbit Chat, Pop, storage, AI, and brokered tools."""
+"""Application composition root for Orbit Chat, Pop Agent, storage, AI, and brokered tools."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 
 from app.agent.contracts import Phase3PlanningFoundation
+from app.agent.engine import PopAgentEngine
+from app.agent.planner import AITaskPlanner
+from app.automation.browser import BrowserBackend, BrowserService
 from app.automation.clipboard import ClipboardController
 from app.automation.executor import BrokeredToolExecutor
 from app.automation.files import ControlledFileManager
@@ -15,6 +19,7 @@ from app.chat.interface import ChatService, NullChatProvider
 from app.core.contracts import AppIdentity, Capability
 from app.core.lifecycle import EmergencyStopController, TaskLifecycleManager
 from app.memory.storage import LocalStorage
+from app.models.contracts import ModelGenerationConfig, ProviderId
 from app.models.http_transport import HttpTransport
 from app.models.providers import ProviderRegistry
 from app.permissions.manager import PermissionManager, PermissionPolicy
@@ -49,8 +54,11 @@ class OrbitContext:
     clipboard: ClipboardController
     file_manager: ControlledFileManager
     screen_service: ScreenCaptureService
+    browser_service: BrowserService
     tool_registry: ToolRegistry
     tool_executor: BrokeredToolExecutor
+    ai_planner: AITaskPlanner
+    agent_engine: PopAgentEngine
 
     def status_summary(self) -> dict[str, object]:
         denied_count = sum(
@@ -64,7 +72,7 @@ class OrbitContext:
             "chat": self.identity.chat_name,
             "tagline": self.identity.tagline,
             "version": self.identity.version,
-            "phase": "Phase 4 (Computer Control & Permission Security Foundation)",
+            "phase": "Phase 5 (Pop Autonomous AI Agent & Task Execution Engine)",
             "autonomy_level": self.policy.autonomy_level.value,
             "capabilities_total": len(Capability),
             "capabilities_denied_by_default": denied_count,
@@ -80,10 +88,12 @@ def create_application_context(
     db_path: Path | None = None,
     credential_store: CredentialStore | None = None,
     transport: HttpTransport | None = None,
+    browser_backend: BrowserBackend | None = None,
+    config_supplier: Callable[[], ModelGenerationConfig] | None = None,
 ) -> OrbitContext:
-    """Assemble the Phase 4 service graph with fail-closed permissions."""
+    """Assemble the Phase 5 service graph with fail-closed permissions."""
     identity = AppIdentity()
-    policy = PermissionPolicy(autonomy_level=AutonomyLevel.MANUAL, dry_run=False)
+    policy = PermissionPolicy(autonomy_level=AutonomyLevel.ASSISTED, dry_run=False)
     emergency_stop = EmergencyStopController()
     storage = LocalStorage(db_path=db_path)
     audit_sink = InMemoryAuditSink()
@@ -105,9 +115,11 @@ def create_application_context(
     clipboard = ClipboardController()
     file_manager = ControlledFileManager(policy)
     screen_service = ScreenCaptureService()
+    browser_service = BrowserService(backend=browser_backend)
 
     emergency_stop.register_cleanup_hook(input_controller.release_held_inputs)
     emergency_stop.register_cleanup_hook(screen_service.stop_capture_session)
+    emergency_stop.register_cleanup_hook(browser_service.close)
 
     tool_registry = build_default_tool_registry(
         policy=policy,
@@ -115,12 +127,34 @@ def create_application_context(
         clipboard=clipboard,
         file_manager=file_manager,
         screen_service=screen_service,
+        browser_service=browser_service,
     )
     tool_executor = BrokeredToolExecutor(
         registry=tool_registry,
         permission_manager=permission_manager,
         emergency_stop=emergency_stop,
         audit_logger=audit_logger,
+    )
+
+    supplier = config_supplier or (
+        lambda: ModelGenerationConfig(
+            provider_id=ProviderId.LM_STUDIO,
+            model="",
+            endpoint="http://127.0.0.1:1234/v1",
+        )
+    )
+    ai_planner = AITaskPlanner(
+        registry=tool_registry,
+        provider_registry=provider_registry,
+        config_supplier=supplier,
+    )
+    agent_engine = PopAgentEngine(
+        lifecycle=lifecycle,
+        emergency_stop=emergency_stop,
+        permission_manager=permission_manager,
+        tool_executor=tool_executor,
+        planner=ai_planner,
+        storage=storage,
     )
 
     return OrbitContext(
@@ -140,6 +174,9 @@ def create_application_context(
         clipboard=clipboard,
         file_manager=file_manager,
         screen_service=screen_service,
+        browser_service=browser_service,
         tool_registry=tool_registry,
         tool_executor=tool_executor,
+        ai_planner=ai_planner,
+        agent_engine=agent_engine,
     )

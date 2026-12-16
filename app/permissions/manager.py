@@ -43,7 +43,7 @@ class PermissionPolicy:
     def __init__(
         self,
         *,
-        autonomy_level: AutonomyLevel = AutonomyLevel.MANUAL,
+        autonomy_level: AutonomyLevel = AutonomyLevel.ASSISTED,
         dry_run: bool = False,
         capability_levels: dict[Capability, PermissionLevel] | None = None,
         session_ttl_seconds: int = 1800,

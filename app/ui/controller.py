@@ -70,13 +70,14 @@ class OrbitDesktopApp(QObject):
         self.settings: OrbitSettings = self.settings_store.load()
         self._apply_settings_to_policy()
 
-        # Connect ChatService to the modular ProviderRegistry
+        # Connect ChatService & AITaskPlanner to live settings
         self.context.chat_service.set_provider(
             RegistryChatProvider(
                 self.context.provider_registry,
                 self.current_generation_config,
             )
         )
+        self.context.ai_planner._config_supplier = self.current_generation_config  # noqa: SLF001
 
         self.icon = create_orbit_icon()
         self.app.setWindowIcon(self.icon)
@@ -99,7 +100,9 @@ class OrbitDesktopApp(QObject):
             permission_manager=self.context.permission_manager,
             policy=self.context.policy,
             tool_executor=self.context.tool_executor,
-            planner_foundation=self.context.planner_foundation,
+            agent_engine=self.context.agent_engine,
+            storage=self.context.storage,
+            model_config_supplier=self.current_generation_config,
             always_on_top=self.settings.always_on_top,
             animations_enabled=self.settings.animations_enabled,
             shortcut_label=self.settings.pop_shortcut,
@@ -163,6 +166,7 @@ class OrbitDesktopApp(QObject):
 
         self.pop_window.open_settings_requested.connect(self.show_settings)
         self.pop_window.open_chat_requested.connect(self.show_chat)
+        self.pop_window.autonomy_mode_changed.connect(self._on_pop_autonomy_changed)
         self.pop_window.pin_toggled.connect(self._on_always_on_top_changed)
 
         self.floating_dot.chat_requested.connect(self.toggle_chat)
@@ -177,7 +181,7 @@ class OrbitDesktopApp(QObject):
         self.settings_window.floating_dot_changed.connect(self.set_floating_dot_visible)
         self.settings_window.animations_changed.connect(self._on_animations_changed)
         self.settings_window.shortcuts_applied.connect(self.update_shortcuts)
-        self.settings_window.permissions_changed.connect(self.pop_window.refresh_permission_summary)
+        self.settings_window.permissions_changed.connect(self.pop_window.sync_autonomy_from_policy)
         self.settings_window.models_detected.connect(self._on_models_detected)
         self.settings_window.ai_settings_changed.connect(self._on_ai_settings_changed)
         self.settings_window.settings_saved.connect(self.save_settings)
@@ -298,6 +302,15 @@ class OrbitDesktopApp(QObject):
         self.pop_window.set_model_context(self.settings.selected_provider, model_name)
         self.save_settings()
 
+    def _on_pop_autonomy_changed(self, autonomy_value: str) -> None:
+        self.settings.autonomy_level = autonomy_value
+        idx = self.settings_window.autonomy_combo.findData(autonomy_value)
+        if idx >= 0:
+            self.settings_window.autonomy_combo.blockSignals(True)
+            self.settings_window.autonomy_combo.setCurrentIndex(idx)
+            self.settings_window.autonomy_combo.blockSignals(False)
+        self.save_settings()
+
     def _on_models_detected(self, models: list[ModelDescriptor]) -> None:
         self.chat_window.set_available_models(models, selected_model=self.settings.selected_model)
 
@@ -355,11 +368,13 @@ class OrbitDesktopApp(QObject):
         self._shutting_down = True
         self.chat_window.stop_generation()
         self.chat_window.wait_for_idle(1500)
+        self.pop_window.stop_current_task()
         self.pop_window.wait_for_tool_idle(1500)
         self.settings_window.wait_for_probe_idle(1500)
         self.hotkey_manager.unregister_all()
         self.app.removeNativeEventFilter(self._native_filter)
         self.settings_store.save(self.settings)
+        self.context.browser_service.close()
         self.context.storage.close()
         self.chat_window.hide()
         self.pop_window.hide()

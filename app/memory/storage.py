@@ -56,6 +56,25 @@ class StoredMessageRecord:
     created_at: str
 
 
+@dataclass(frozen=True, slots=True)
+class TaskRunRecord:
+    """Persisted Pop task execution record (never stores screenshots)."""
+
+    task_id: str
+    instruction: str
+    plan_steps: list[dict[str, object]]
+    status: str
+    autonomy_mode: str
+    model_id: str
+    approved_actions: list[str]
+    completed_actions: list[str]
+    error_summary: str
+    duration_seconds: float
+    final_result: str
+    created_at: str
+    updated_at: str
+
+
 def summarize_title(prompt: str, max_len: int = 48) -> str:
     """Create a concise conversation title from the first user message."""
     single_line = " ".join(prompt.strip().split())
@@ -137,6 +156,25 @@ class LocalStorage:
 
                 CREATE INDEX IF NOT EXISTS idx_audit_events_id
                     ON audit_events(id DESC);
+
+                CREATE TABLE IF NOT EXISTS task_runs (
+                    task_id TEXT PRIMARY KEY,
+                    instruction TEXT NOT NULL,
+                    plan_json TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    autonomy_mode TEXT NOT NULL,
+                    model_id TEXT NOT NULL,
+                    approved_actions_json TEXT NOT NULL,
+                    completed_actions_json TEXT NOT NULL,
+                    error_summary TEXT NOT NULL,
+                    duration_seconds REAL NOT NULL,
+                    final_result TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_task_runs_updated
+                    ON task_runs(updated_at DESC);
                 """
             )
             self._conn.commit()
@@ -422,6 +460,115 @@ class LocalStorage:
             if self._closed:
                 return
             self._conn.execute("DELETE FROM audit_events")
+            self._conn.commit()
+
+    def save_task_run(
+        self,
+        *,
+        task_id: str,
+        instruction: str,
+        plan_steps: list[dict[str, object]],
+        status: str,
+        autonomy_mode: str,
+        model_id: str,
+        approved_actions: list[str],
+        completed_actions: list[str],
+        error_summary: str,
+        duration_seconds: float,
+        final_result: str,
+    ) -> None:
+        now = self._now_iso()
+        with self._lock:
+            if self._closed:
+                return
+            self._conn.execute(
+                """
+                INSERT INTO task_runs (
+                    task_id, instruction, plan_json, status, autonomy_mode, model_id,
+                    approved_actions_json, completed_actions_json, error_summary,
+                    duration_seconds, final_result, created_at, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(task_id) DO UPDATE SET
+                    instruction = excluded.instruction,
+                    plan_json = excluded.plan_json,
+                    status = excluded.status,
+                    autonomy_mode = excluded.autonomy_mode,
+                    model_id = excluded.model_id,
+                    approved_actions_json = excluded.approved_actions_json,
+                    completed_actions_json = excluded.completed_actions_json,
+                    error_summary = excluded.error_summary,
+                    duration_seconds = excluded.duration_seconds,
+                    final_result = excluded.final_result,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    task_id,
+                    instruction,
+                    json.dumps(plan_steps, ensure_ascii=True),
+                    status,
+                    autonomy_mode,
+                    model_id,
+                    json.dumps(approved_actions, ensure_ascii=True),
+                    json.dumps(completed_actions, ensure_ascii=True),
+                    error_summary,
+                    float(duration_seconds),
+                    final_result,
+                    now,
+                    now,
+                ),
+            )
+            self._conn.commit()
+
+    def _row_to_task_run(self, r: sqlite3.Row) -> TaskRunRecord:
+        return TaskRunRecord(
+            task_id=r["task_id"],
+            instruction=r["instruction"],
+            plan_steps=json.loads(r["plan_json"]),
+            status=r["status"],
+            autonomy_mode=r["autonomy_mode"],
+            model_id=r["model_id"],
+            approved_actions=json.loads(r["approved_actions_json"]),
+            completed_actions=json.loads(r["completed_actions_json"]),
+            error_summary=r["error_summary"],
+            duration_seconds=float(r["duration_seconds"]),
+            final_result=r["final_result"],
+            created_at=r["created_at"],
+            updated_at=r["updated_at"],
+        )
+
+    def list_task_runs(self, limit: int = 100) -> list[TaskRunRecord]:
+        with self._lock:
+            if self._closed:
+                return []
+            rows = self._conn.execute(
+                "SELECT * FROM task_runs ORDER BY updated_at DESC LIMIT ?",
+                (max(1, int(limit)),),
+            ).fetchall()
+        return [self._row_to_task_run(r) for r in rows]
+
+    def get_task_run(self, task_id: str) -> TaskRunRecord | None:
+        with self._lock:
+            if self._closed:
+                return None
+            row = self._conn.execute(
+                "SELECT * FROM task_runs WHERE task_id = ?",
+                (task_id,),
+            ).fetchone()
+        return self._row_to_task_run(row) if row is not None else None
+
+    def delete_task_run(self, task_id: str) -> None:
+        with self._lock:
+            if self._closed:
+                return
+            self._conn.execute("DELETE FROM task_runs WHERE task_id = ?", (task_id,))
+            self._conn.commit()
+
+    def clear_task_runs(self) -> None:
+        with self._lock:
+            if self._closed:
+                return
+            self._conn.execute("DELETE FROM task_runs")
             self._conn.commit()
 
     def close(self) -> None:
