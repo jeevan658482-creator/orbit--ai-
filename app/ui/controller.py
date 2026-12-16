@@ -7,7 +7,8 @@ import ctypes.wintypes
 import sys
 from typing import Callable
 
-from PySide6.QtCore import QAbstractNativeEventFilter, QObject
+from PySide6.QtCore import QAbstractNativeEventFilter, QObject, QTimer
+
 from PySide6.QtWidgets import QApplication
 
 from app.chat.interface import RegistryChatProvider
@@ -31,6 +32,7 @@ from app.ui.pop_window import PopAgentWindow, QtApprovalPrompt
 from app.ui.settings_window import SettingsWindow
 from app.ui.themes import build_stylesheet, get_palette
 from app.ui.tray import SystemTrayManager
+from app.workflows.scheduler import EventTriggerType
 
 
 class _Win32HotkeyEventFilter(QAbstractNativeEventFilter):
@@ -98,6 +100,8 @@ class OrbitDesktopApp(QObject):
             tts_service=self.context.tts_service,
             permission_manager=self.context.permission_manager,
             policy=self.context.policy,
+            memory_service=self.context.memory_service,
+            search_service=self.context.universal_search,
         )
         self.pop_window = PopAgentWindow(
             lifecycle=self.context.lifecycle,
@@ -113,6 +117,9 @@ class OrbitDesktopApp(QObject):
             camera_service=self.context.camera_service,
             provider_registry=self.context.provider_registry,
             settings=self.settings,
+            teach_mode=self.context.teach_mode,
+            workflow_engine=self.context.workflow_engine,
+            profile_registry=self.context.profile_registry,
             always_on_top=self.settings.always_on_top,
             animations_enabled=self.settings.animations_enabled,
             shortcut_label=self.settings.pop_shortcut,
@@ -140,8 +147,23 @@ class OrbitDesktopApp(QObject):
             speech_service=self.context.speech_service,
             tts_service=self.context.tts_service,
             camera_service=self.context.camera_service,
+            memory_service=self.context.memory_service,
+            search_service=self.context.universal_search,
+            workflow_engine=self.context.workflow_engine,
+            teach_mode=self.context.teach_mode,
+            scheduler_service=self.context.scheduler_service,
+            plugin_manager=self.context.plugin_manager,
+            mcp_manager=self.context.mcp_manager,
         )
         self.tray = SystemTrayManager(self.icon, parent=self) if enable_tray else None
+
+        self._scheduler_timer = QTimer(self)
+        self._scheduler_timer.setInterval(15000)
+        self._scheduler_timer.timeout.connect(self._on_scheduler_tick)
+        if self.tray is not None:
+            self.context.scheduler_service.set_notification_callback(
+                lambda title, msg: self.tray.show_message(title, msg) if self.tray else None
+            )
 
         self._wire_signals()
         self.apply_theme(self.settings.theme)
@@ -184,6 +206,15 @@ class OrbitDesktopApp(QObject):
             volume=self.settings.tts_volume,
         )
         self.context.tts_service.auto_speak = self.settings.tts_auto_speak
+        self.context.memory_service.enabled = self.settings.memory_enabled
+        self.context.memory_service.allow_cloud_sharing = self.settings.memory_allow_cloud
+        self.context.memory_service.retention_days = self.settings.history_retention_days
+        self.context.embedding_provider.configure(
+            endpoint=self.settings.embedding_endpoint,
+            model=self.settings.embedding_model,
+            enabled=self.settings.embedding_enabled,
+        )
+        self.context.agent_engine.set_active_profile(self.settings.active_agent_profile)
 
     def _wire_signals(self) -> None:
         self.chat_window.open_settings_requested.connect(self.show_settings)
@@ -211,6 +242,7 @@ class OrbitDesktopApp(QObject):
         self.settings_window.permissions_changed.connect(self.pop_window.sync_autonomy_from_policy)
         self.settings_window.permissions_changed.connect(self.chat_window.refresh_sensor_states)
         self.settings_window.permissions_changed.connect(self.settings_window.refresh_integrations_dashboard)
+        self.settings_window.permissions_changed.connect(self.settings_window.refresh_phase7_dashboard)
         self.settings_window.models_detected.connect(self._on_models_detected)
         self.settings_window.ai_settings_changed.connect(self._on_ai_settings_changed)
         self.settings_window.settings_saved.connect(self.save_settings)
@@ -231,6 +263,8 @@ class OrbitDesktopApp(QObject):
     ) -> list[HotkeyRegistrationResult]:
         if self.tray is not None:
             self.tray.show()
+        self._scheduler_timer.start()
+        self.context.scheduler_service.emit_event(EventTriggerType.STARTUP, target_value="orbit_startup")
         results = self.register_global_shortcuts()
         if show_on_start:
             if initial_mode == "pop":
@@ -373,9 +407,14 @@ class OrbitDesktopApp(QObject):
         self.settings_window.refresh_recent_actions()
         self.settings_window.refresh_privacy_tab()
         self.settings_window.refresh_integrations_dashboard()
+        self.settings_window.refresh_phase7_dashboard()
         self.settings_window.show()
         self.settings_window.raise_()
         self.settings_window.activateWindow()
+
+    def _on_scheduler_tick(self) -> None:
+        if not self._shutting_down:
+            self.context.scheduler_service.tick()
 
     def save_settings(self) -> None:
         if self._shutting_down:
@@ -396,6 +435,8 @@ class OrbitDesktopApp(QObject):
 
     def shutdown(self) -> None:
         self._shutting_down = True
+        self._scheduler_timer.stop()
+        self.context.teach_mode.stop_recording()
         self.chat_window.stop_generation()
         self.chat_window.wait_for_idle(1500)
         self.pop_window.stop_current_task()

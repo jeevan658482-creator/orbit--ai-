@@ -8,10 +8,11 @@ from threading import Event
 from typing import Callable
 
 from app.agent.capabilities import DetailedModelCapabilities, detect_detailed_capabilities
-from app.agent.contracts import PlannedStep, StepStatus, TaskPlan
+from app.agent.contracts import AgentExecutionLimits, PlannedStep, StepStatus, TaskPlan
 from app.agent.evaluator import PermissionEvaluator
 from app.agent.observation import EnvironmentObservation, EnvironmentObserver
 from app.agent.planner import AITaskPlanner, PlanningTelemetry
+from app.agent.profiles import AgentProfile, AgentProfileRegistry
 from app.agent.recovery import ErrorRecoveryManager, RecoveryAction, TaskCheckpoint
 from app.agent.selector import ToolSelectionError, ToolSelector
 from app.agent.understanding import ObjectiveAnalyzer, TaskObjective
@@ -19,22 +20,13 @@ from app.agent.verifier import ResultVerifier
 from app.automation.executor import BrokeredToolExecutor
 from app.core.contracts import AssistantMode, CancellationToken, TaskContract, TaskState
 from app.core.lifecycle import EmergencyStopController, TaskLifecycleManager
+from app.memory.personal_memory import PersonalMemoryService
 from app.memory.storage import LocalStorage
 from app.models.contracts import ModelDescriptor, ModelGenerationConfig
+from app.models.http_transport import is_loopback_url
 from app.permissions.manager import PermissionManager
 from app.permissions.models import PermissionLevel
-from app.security.boundaries import UntrustedContent
-
-
-@dataclass(frozen=True, slots=True)
-class AgentExecutionLimits:
-    """Configurable safety bounds preventing runaway agent execution."""
-
-    max_actions_per_task: int = 20
-    max_retries_per_step: int = 2
-    max_task_duration_seconds: float = 180.0
-    max_ai_requests: int = 15
-    max_tokens_budget: int = 16000
+from app.security.boundaries import TrustSource, UntrustedContent
 
 
 @dataclass(slots=True)
@@ -80,6 +72,8 @@ class PopAgentEngine:
         planner: AITaskPlanner,
         storage: LocalStorage | None = None,
         limits: AgentExecutionLimits | None = None,
+        memory_service: PersonalMemoryService | None = None,
+        profile_registry: AgentProfileRegistry | None = None,
     ) -> None:
         self._lifecycle = lifecycle
         self._emergency_stop = emergency_stop
@@ -88,6 +82,9 @@ class PopAgentEngine:
         self._planner = planner
         self._storage = storage
         self._limits = limits or AgentExecutionLimits()
+        self._memory = memory_service
+        self._profiles = profile_registry or AgentProfileRegistry()
+        self._active_profile_id: str = "general"
 
         self._analyzer = ObjectiveAnalyzer()
         self._observer = EnvironmentObserver(tool_executor)
@@ -100,6 +97,18 @@ class PopAgentEngine:
     def limits(self) -> AgentExecutionLimits:
         return self._limits
 
+    @property
+    def active_profile_id(self) -> str:
+        return self._active_profile_id
+
+    def set_active_profile(self, profile_id: str) -> AgentProfile:
+        profile = self._profiles.get(profile_id)
+        self._active_profile_id = profile.profile_id
+        return profile
+
+    def current_profile(self) -> AgentProfile:
+        return self._profiles.get(self._active_profile_id)
+
     def prepare_plan(
         self,
         instruction: str,
@@ -111,9 +120,33 @@ class PopAgentEngine:
         external_context: tuple[UntrustedContent, ...] = (),
         observe_environment: bool = False,
         telemetry: PlanningTelemetry | None = None,
+        profile_id: str | None = None,
     ) -> tuple[TaskObjective, TaskPlan, DetailedModelCapabilities]:
-        """Step 1-3: Understand objective, optionally observe, and generate validated plan."""
-        objective = self._analyzer.analyze(instruction, external_context=external_context)
+        """Step 1-3: Understand objective, inject approved memory/profile context, and generate plan."""
+        profile = self._profiles.get(profile_id or self._active_profile_id)
+        merged_context = list(external_context)
+        if self._memory is not None and self._memory.enabled:
+            is_cloud = not is_loopback_url(model_config.endpoint)
+            mem_block = self._memory.format_context_block(
+                instruction,
+                limit=5,
+                is_cloud_provider=is_cloud,
+            )
+            if mem_block:
+                merged_context.append(
+                    UntrustedContent(
+                        source=TrustSource.DOCUMENT,
+                        content=mem_block,
+                        origin="personal_memory",
+                    )
+                )
+
+        effective_instruction = (
+            f"{instruction.strip()}\n[Active Pop Profile: {profile.name} — {profile.system_instructions}]"
+            if profile.profile_id != "general"
+            else instruction
+        )
+        objective = self._analyzer.analyze(effective_instruction, external_context=tuple(merged_context))
         caps = detect_detailed_capabilities(
             provider_id=model_config.provider_id,
             model_id=model_config.model,

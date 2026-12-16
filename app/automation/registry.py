@@ -503,3 +503,122 @@ def register_connector_tools(
                     handler=_make_handler(),
                 )
             )
+
+
+def register_phase7_tools(
+    registry: ToolRegistry,
+    *,
+    memory_service: object | None = None,
+    universal_search: object | None = None,
+    workflow_engine: object | None = None,
+    scheduler_service: object | None = None,
+) -> None:
+    """Register permission-controlled Phase 7 tools for Pop integration."""
+    if memory_service is not None:
+        registry.register(
+            ToolSpec(
+                name="memory_retrieve",
+                capability=Capability.FILES_READ,
+                operation="memory_retrieve",
+                description="Retrieve relevant approved local personal memories.",
+                required_args=("query",),
+                allowed_args=("limit",),
+                default_target="personal_memory",
+                handler=lambda args, _t: [
+                    {
+                        "memory_id": m.record.memory_id,
+                        "category": m.record.category.value,
+                        "title": m.record.title,
+                        "content": m.record.content,
+                        "score": m.score,
+                    }
+                    for m in memory_service.retrieve_relevant(  # type: ignore[attr-defined]
+                        str(args["query"]), limit=int(args.get("limit", 5))
+                    )
+                ],
+            )
+        )
+    if universal_search is not None:
+        registry.register(
+            ToolSpec(
+                name="universal_search",
+                capability=Capability.FILES_READ,
+                operation="universal_search",
+                description="Search authorized folders, conversations, task history, workflows, and apps.",
+                required_args=("query",),
+                allowed_args=("limit", "include_connected_remote"),
+                default_target="universal_search",
+                handler=lambda args, _t: [
+                    {
+                        "source": hit.source.value,
+                        "title": hit.title,
+                        "preview": hit.preview,
+                        "location": hit.location,
+                    }
+                    for hit in universal_search.search(  # type: ignore[attr-defined]
+                        str(args["query"]),
+                        limit=int(args.get("limit", 15)),
+                        include_connected_remote=bool(args.get("include_connected_remote", False)),
+                    )
+                ],
+            )
+        )
+    if workflow_engine is not None:
+        registry.register(
+            ToolSpec(
+                name="list_saved_workflows",
+                capability=Capability.APP_CONTROL,
+                operation="list_saved_workflows",
+                description="List reusable saved workflows and approval status.",
+                default_target="workflows",
+                handler=lambda _a, _t: [
+                    {
+                        "workflow_id": wf.workflow_id,
+                        "name": wf.name,
+                        "approved": wf.approved,
+                        "steps": len(wf.steps),
+                    }
+                    for wf in workflow_engine.list_workflows()  # type: ignore[attr-defined]
+                ],
+            )
+        )
+        registry.register(
+            ToolSpec(
+                name="run_approved_workflow",
+                capability=Capability.APP_CONTROL,
+                operation="run_approved_workflow",
+                description="Execute a previously approved reusable workflow.",
+                required_args=("workflow_id",),
+                allowed_args=("variables", "dry_run"),
+                handler=lambda args, token: workflow_engine.run_workflow(  # type: ignore[attr-defined]
+                    str(args["workflow_id"]),
+                    variables=args.get("variables") if isinstance(args.get("variables"), dict) else None,
+                    dry_run=bool(args.get("dry_run", False)),
+                    cancellation_token=token,
+                ),
+            )
+        )
+    if scheduler_service is not None:
+        from app.workflows.scheduler import ScheduleFrequency
+
+        registry.register(
+            ToolSpec(
+                name="request_scheduled_task",
+                capability=Capability.SYSTEM_SETTINGS,
+                operation="request_scheduled_task",
+                description="Create an unapproved schedule draft requiring explicit user authorization in Settings.",
+                required_args=("name", "frequency", "run_spec", "action_type"),
+                allowed_args=("payload",),
+                default_target="scheduler",
+                sensitive_override=SensitiveOperationType.SECURITY_SETTING,
+                handler=lambda args, _t: scheduler_service.create_schedule(  # type: ignore[attr-defined]
+                    name=str(args["name"]),
+                    frequency=ScheduleFrequency(str(args["frequency"])),
+                    run_spec=str(args["run_spec"]),
+                    action_type=str(args["action_type"]),
+                    payload=args.get("payload") if isinstance(args.get("payload"), dict) else {},
+                    approved=False,
+                    enabled=False,
+                ),
+            )
+        )

@@ -6,19 +6,16 @@
 
 Repository: <https://github.com/jeevan658482-creator/orbit--ai->
 
-> **Phase 6 Status:** Microphone push-to-talk + speech recognition + native Windows offline TTS, permission-gated camera preview/capture, the universal `ApplicationConnector` framework (`Google Workspace` OAuth 2.0 PKCE, `Microsoft Office` OpenXML + Windows COM detection, `Web Browsers` detection/isolation, `Development Tools`, and manual `InstalledAppDiscoveryService`), and the 8-category **Integrations Dashboard** are now implemented alongside Phases 1–5. Teach Mode / plugins (Phase 7) and the Windows installer (Phase 9) remain planned.
+> **Phase 7 Status:** Personal AI Memory (`PersonalMemoryService` + optional local HTTP embeddings), Universal Search (`UniversalSearchService`), Pop **Teach Mode** (`TeachModeService`), Reusable JSON **Workflow Engine** (`WorkflowEngine`), Local **Task Scheduler & Event Triggers** (`AutomationSchedulerService`), **Orbit Extensions** (`PluginManager` + `MCPClientManager`), **Specialized Pop Profiles** (`AgentProfileRegistry`), and functional Settings sub-tabs (**Memory**, **Workflows**, **Automations**, **Extensions**, **Search**) are implemented on top of Phases 1–6. Performance hardening / Windows packaging (Phases 8–9) remain planned.
 
-## Implemented Capabilities (Phases 1–6)
+## Implemented Capabilities (Phases 1–7)
 
-- **Orbit Chat (`Alt + Space`)**: Floating Lemon AI-inspired chat with async streaming, Markdown/code rendering, SQLite conversation history, Stop/Regenerate/Copy/New/Clear, push-to-talk **Mic** input (with visible recording indicator, level meter, and async transcription once permitted), **Speak / Stop Voice** offline Windows TTS, and local-first + BYOK AI providers (LM Studio default at `http://127.0.0.1:1234/v1`, Ollama, Custom OpenAI-compatible, OpenAI, Gemini, Claude, Groq, OpenRouter). Zero computer-control privileges.
+- **Orbit Chat (`Alt + Space`)**: Floating Lemon AI-inspired chat with async streaming, Markdown/code rendering, SQLite conversation history, **Temporary Chat** (`Temp`), Stop/Regenerate/Copy/New/Clear, **Universal Search**, push-to-talk **Mic** input + **Speak / Stop Voice** offline Windows TTS, relevant **Personal Memory** context retrieval (respecting cloud sharing guard), and local-first + BYOK AI providers (LM Studio default at `http://127.0.0.1:1234/v1`, Ollama, Custom OpenAI-compatible, OpenAI, Gemini, Claude, Groq, OpenRouter). Zero computer-control privileges.
 - **Pop Agent (`Alt + Shift + Space`)**:
-  - Full reasoning & execution cycle: Objective Analysis -> Plan Generation (with optional review before execution) -> Permission Evaluation -> Tool Selection -> Brokered Execution -> Observation -> Result Verification -> Bounded Retry / Replanning -> Checkpoints -> SQLite Task History.
-  - Three autonomy modes: **Manual**, **Assisted** (default), and **Autonomous** (within explicit app, directory, permission, action, retry, duration, AI-request, and token limits).
-  - Voice task instructions, permission-gated Camera preview & single-image capture with visible activity indicator and vision capability validation.
-  - **71 registered tools** (`BrokeredToolExecutor`): Windows apps/UIA, `PyAutoGUI` mouse/keyboard, clipboard, allowlisted files + Recycle Bin, on-demand `mss` screen capture, isolated `Playwright` browser sessions, and application connectors (`Google Workspace`, `Microsoft Office`, `Web Browsers`, `Development Tools`).
-- **Integrations Dashboard (`Settings -> Integrations`)**: Live status monitoring, configuration, testing, enable/disable toggles, and disconnect controls across 8 categories: Google Workspace, Microsoft Office, Browsers, Development Tools, Microphone & Voice, Camera, Local AI Providers, and manual Installed Application Discovery.
-- **Emergency Stop (`Ctrl + Alt + Esc`)**: Global kill switch halting tasks, closing browser/capture sessions, stopping microphone/camera/TTS streams, releasing held inputs, and requiring explicit user confirmation to reset.
-- **Permission Dashboard (`Settings -> Permissions`)**: Configure all 19 capability policies (default `denied`), session TTL, authorized apps, allowed directories, protected folders, inspect/clear SQLite audit logs, and disable all agent capabilities.
+  - Full reasoning & execution cycle with **6 specialized Pop profiles** (`General`, `Coding`, `Research`, `Productivity`, `File Management`, `Study`), **Manual** / **Assisted** (default) / **Autonomous** modes, checkpoints, and SQLite Task History.
+  - **Teach Mode & Workflows**: Deliberate recording with visible red indicator, automatic pause/exclusion on protected apps and password/OTP fields, semantic action preference, editable step review, JSON workflows with conditions/variables/retries/dry-run, and local scheduled tasks + loop-guarded event triggers.
+  - Voice task instructions, permission-gated Camera preview & single-image capture with visible activity indicator, and **76 registered tools** (`BrokeredToolExecutor`): Windows apps/UIA, `PyAutoGUI` mouse/keyboard, clipboard, allowlisted files + Recycle Bin, `mss` capture, isolated `Playwright` browsers, application connectors, and approved plugins/MCP tools.
+- **Settings Dashboard (`Settings -> Permissions`, `Integrations`, `Memory`)**: Permission policies (all 19 default `denied`), 8-category Integrations Dashboard, and functional **Memory**, **Workflows**, **Automations**, **Extensions** (Plugins + MCP), and **Search** panels.
 
 ## Quick Start
 
@@ -60,3 +57,9 @@ Preview the static website locally:
 - [Google Workspace Setup](docs/GOOGLE_SETUP.md)
 - [Voice & TTS Setup](docs/VOICE_SETUP.md)
 - [Camera & Vision Setup](docs/CAMERA_SETUP.md)
+- [Personal Memory & Universal Search](docs/MEMORY.md)
+- [Pop Teach Mode](docs/TEACH_MODE.md)
+- [Reusable Workflows](docs/WORKFLOWS.md)
+- [Scheduled Tasks & Event Triggers](docs/AUTOMATIONS.md)
+- [Orbit Plugins & Extensions](docs/PLUGINS.md)
+- [MCP Client Setup](docs/MCP_SETUP.md)

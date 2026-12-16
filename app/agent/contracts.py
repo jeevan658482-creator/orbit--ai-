@@ -159,3 +159,14 @@ class Phase3PlanningFoundation:
             model_capabilities=model_capabilities,
             executable_in_current_phase=False,
         )
+
+
+@dataclass(frozen=True, slots=True)
+class AgentExecutionLimits:
+    """Configurable safety bounds preventing runaway agent execution."""
+
+    max_actions_per_task: int = 20
+    max_retries_per_step: int = 2
+    max_task_duration_seconds: float = 180.0
+    max_ai_requests: int = 15
+    max_tokens_budget: int = 16000

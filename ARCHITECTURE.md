@@ -1,12 +1,12 @@
 # Orbit architecture
 
-Current implementation status for Windows 10 and 11 (Phases 1–6 implemented; Phases 7–10 planned).
+Current implementation status for Windows 10 and 11 (Phases 1–7 implemented; Phases 8–10 planned).
 
 ## Boundaries
 
 - `main.py` composes services via `create_application_context()` and launches the single-instance PySide6 desktop shell (`--status` and `--json` run without GUI).
 - `app/core` owns task contracts, `CancellationToken`, `TaskLifecycleManager`, `EmergencyStopController`, `SingleInstanceGuard`, and `OrbitContext`.
-- `app/ui` presents Lemon AI-inspired PySide6 windows (`OrbitChatWindow`, `PopAgentWindow`, `FloatingDotWidget`, `SystemTrayManager`, `SettingsWindow`, `IntegrationsDashboardWidget`, `TrustedPermissionDialog`) on the UI thread, delegating AI streaming, provider probes, speech transcription, manual tools, and `PopAgentEngine` execution to background `QThread` workers (`ChatStreamWorker`, `ProviderProbeWorker`, `SpeechTranscribeWorker`, `ToolExecutionWorker`, `AgentTaskWorker`).
+- `app/ui` presents Lemon AI-inspired PySide6 windows (`OrbitChatWindow`, `PopAgentWindow`, `FloatingDotWidget`, `SystemTrayManager`, `SettingsWindow`, `IntegrationsDashboardWidget`, `Phase7DashboardWidget`, `UniversalSearchDialog`, `TrustedPermissionDialog`) on the UI thread, delegating AI streaming, provider probes, speech transcription, manual tools, and `PopAgentEngine` execution to background `QThread` workers (`ChatStreamWorker`, `ProviderProbeWorker`, `SpeechTranscribeWorker`, `ToolExecutionWorker`, `AgentTaskWorker`).
 - `app/hotkeys` registers customizable global shortcuts (`Alt+Space` Chat, `Alt+Shift+Space` Pop, `Ctrl+Alt+Esc` Emergency Stop) with Windows and internal conflict detection.
 - `app/settings` persists non-secret preferences, allowlists, and protected folder lists under `%LOCALAPPDATA%\Orbit\settings.json`.
 
@@ -28,7 +28,13 @@ Current implementation status for Windows 10 and 11 (Phases 1–6 implemented; P
 ## Voice, Camera & Application Integrations (Phase 6)
 
 - `app/sensors` adds permission-gated `MicrophoneService` (QtMultimedia PCM16 push-to-talk with live RMS indicators), `SpeechRecognizerService` (local Whisper HTTP, optional local `faster-whisper`, or explicitly consented BYOK cloud STT), `TextToSpeechService` (offline `QtTextToSpeech` SAPI synthesis), and `CameraService` (QtMultimedia single-frame capture, visible active badge, vision checks, explicit external consent, and resource release).
-- `app/integrations` implements `ApplicationConnector` & `ConnectorRegistry` across `GoogleWorkspaceConnector` (Drive, Docs, Sheets, Slides, Gmail, Calendar over OAuth 2.0 PKCE + Credential Manager tokens), `MicrosoftOfficeConnector` (Word `.docx`, Excel `.xlsx`, PowerPoint `.pptx` via `python-docx`, `openpyxl`, `python-pptx` + Windows COM detection), `BrowserConnector` (Chrome, Edge, Brave, Firefox detection + ephemeral isolated sessions), `DevToolsConnector` (VS Code, Git, GitHub CLI, Windows Terminal, Python, Docker, WSL, LM Studio, Ollama), and manual `InstalledAppDiscoveryService`. Connector actions register into `ToolRegistry` via `register_connector_tools()`.
+- `app/integrations` implements `ApplicationConnector` & `ConnectorRegistry` across `GoogleWorkspaceConnector` (Drive, Docs, Sheets, Slides, Gmail, Calendar over OAuth 2.0 PKCE + Credential Manager tokens), `MicrosoftOfficeConnector` (Word `.docx`, Excel `.xlsx`, PowerPoint `.pptx` via `python-docx`, `openpyxl`, `python-pptx` + Windows COM detection), `BrowserConnector` (Chrome, Edge, Brave, Firefox detection + ephemeral isolated sessions), `DevToolsConnector` (VS Code, Git, GitHub CLI, Windows Terminal, Python, Docker, WSL, LM Studio, Ollama), manual `InstalledAppDiscoveryService`, and `MCPClientManager` (JSON-RPC 2.0 over HTTP/stdio). Connector actions register into `ToolRegistry` via `register_connector_tools()`.
+
+## Personal Memory, Search, Teach Mode, Workflows & Extensions (Phase 7)
+
+- `app/memory` adds `PersonalMemoryService` (10 memory categories, short/long-term scopes, duplicate hashing, keyword + optional local HTTP embedding ranking, cloud-sharing block by default) and `UniversalSearchService` (scoped strictly to user-authorized folders, conversations, task history, workflows, apps, and connected Drive/Gmail).
+- `app/workflows` implements `TeachModeService` (visible indicator, auto-pause/exclude on protected apps and password/OTP fields, semantic step preference), `WorkflowEngine` (JSON schemas with conditions, `${var}` substitution, retries, timeouts, dry-run, pause/cancel, AI draft generation, untrusted import gate), and `AutomationSchedulerService` (local once/daily/weekly/monthly/interval schedules + loop/cooldown-protected event triggers).
+- `app/plugins` implements lazy manifest-based `PluginManager` with Orbit version compatibility checks, permission reviews, isolated subprocess workers (`shell=False`, stripped env), and `UntrustedContent(TrustSource.PLUGIN_OUTPUT)` tagging; `app/agent/profiles.py` provides 6 specialized Pop profiles on the single shared `PopAgentEngine`.
 
 ## Storage & Distribution
 

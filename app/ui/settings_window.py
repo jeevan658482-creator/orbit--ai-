@@ -29,7 +29,10 @@ from app.core.contracts import AppIdentity, Capability
 from app.hotkeys.win32_hotkeys import GlobalHotkeyManager
 from app.integrations.base import ConnectorRegistry
 from app.integrations.discovery import InstalledAppDiscoveryService
+from app.integrations.mcp_client import MCPClientManager
+from app.memory.personal_memory import PersonalMemoryService
 from app.memory.storage import LocalStorage
+from app.memory.universal_search import UniversalSearchService
 from app.models.contracts import (
     ConnectionTestResult,
     ModelDescriptor,
@@ -39,6 +42,7 @@ from app.models.contracts import (
 from app.models.providers import ProviderRegistry
 from app.permissions.manager import PermissionManager, PermissionPolicy
 from app.permissions.models import AutonomyLevel, PermissionLevel
+from app.plugins.manager import PluginManager
 from app.security.audit import InMemoryAuditSink
 from app.security.credentials import CredentialStoreError
 from app.sensors.audio import MicrophoneService
@@ -53,7 +57,11 @@ from app.settings.models import (
     ThemeMode,
 )
 from app.ui.integrations_panel import IntegrationsDashboardWidget
+from app.ui.phase7_panel import Phase7DashboardWidget
 from app.ui.workers import ProviderProbeWorker
+from app.workflows.engine import WorkflowEngine
+from app.workflows.scheduler import AutomationSchedulerService
+from app.workflows.teach_mode import TeachModeService
 
 
 class SettingsWindow(QDialog):
@@ -86,6 +94,13 @@ class SettingsWindow(QDialog):
         speech_service: SpeechRecognizerService | None = None,
         tts_service: TextToSpeechService | None = None,
         camera_service: CameraService | None = None,
+        memory_service: PersonalMemoryService | None = None,
+        search_service: UniversalSearchService | None = None,
+        workflow_engine: WorkflowEngine | None = None,
+        teach_mode: TeachModeService | None = None,
+        scheduler_service: AutomationSchedulerService | None = None,
+        plugin_manager: PluginManager | None = None,
+        mcp_manager: MCPClientManager | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -103,6 +118,13 @@ class SettingsWindow(QDialog):
         self._speech_service = speech_service
         self._tts_service = tts_service
         self._camera_service = camera_service
+        self._memory_service = memory_service
+        self._search_service = search_service
+        self._workflow_engine = workflow_engine
+        self._teach_mode = teach_mode
+        self._scheduler_service = scheduler_service
+        self._plugin_manager = plugin_manager
+        self._mcp_manager = mcp_manager
         self._capability_combos: dict[Capability, QComboBox] = {}
         self._detected_models: list[ModelDescriptor] = []
         self._probe_thread: QThread | None = None
@@ -119,7 +141,7 @@ class SettingsWindow(QDialog):
         header = QHBoxLayout()
         title = QLabel("Orbit Settings")
         title.setObjectName("TitleLabel")
-        subtitle = QLabel("Phase 6 · Voice, Camera, Integrations & Local-First AI")
+        subtitle = QLabel("Phase 7 · Memory, Workflows, Extensions, Integrations & AI")
         subtitle.setObjectName("SubtitleLabel")
         header.addWidget(title)
         header.addStretch(1)
@@ -752,29 +774,27 @@ class SettingsWindow(QDialog):
     def _build_memory_tab(self) -> QWidget:
         tab = QWidget()
         layout = QVBoxLayout(tab)
-        form = QFormLayout()
-
-        self.memory_cb = QCheckBox("Enable personal semantic memory (Planned in Phase 7 — disabled now)")
-        self.memory_cb.setChecked(self._settings.memory_enabled)
-        self.memory_cb.toggled.connect(self._on_memory_toggled)
-
-        self.retention_spin = QSpinBox()
-        self.retention_spin.setRange(1, 365)
-        self.retention_spin.setValue(self._settings.history_retention_days)
-        self.retention_spin.valueChanged.connect(self._on_retention_changed)
-
-        form.addRow("Personal memory:", self.memory_cb)
-        form.addRow("Retention (days):", self.retention_spin)
-        layout.addLayout(form)
-        note = QLabel(
-            "Orbit Chat conversation history and redacted agent audit logs are stored locally in SQLite "
-            "under LocalAppData and can be deleted individually or cleared completely."
+        self.phase7_panel = Phase7DashboardWidget(
+            settings=self._settings,
+            policy=self._policy,
+            memory_service=self._memory_service,
+            search_service=self._search_service,
+            workflow_engine=self._workflow_engine,
+            teach_mode=self._teach_mode,
+            scheduler_service=self._scheduler_service,
+            plugin_manager=self._plugin_manager,
+            mcp_manager=self._mcp_manager,
         )
-        note.setWordWrap(True)
-        note.setObjectName("HintLabel")
-        layout.addWidget(note)
-        layout.addStretch(1)
+        self.phase7_panel.settings_changed.connect(self.settings_saved.emit)
+        self.phase7_panel.status_message.connect(self._set_footer_status)
+        self.memory_cb = self.phase7_panel.memory_cb
+        self.retention_spin = self.phase7_panel.retention_spin
+        layout.addWidget(self.phase7_panel, 1)
         return tab
+
+    def refresh_phase7_dashboard(self) -> None:
+        if hasattr(self, "phase7_panel"):
+            self.phase7_panel.refresh_all()
 
     def _build_privacy_tab(self) -> QWidget:
         tab = QWidget()

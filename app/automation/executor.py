@@ -69,6 +69,8 @@ class BrokeredToolExecutor:
             "project_path",
             "destination_path",
             "file_path",
+            "workflow_id",
+            "query",
             "document_id",
             "spreadsheet_id",
             "presentation_id",

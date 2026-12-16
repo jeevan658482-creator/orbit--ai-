@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 
 from app.agent.contracts import PlannedStep, StepStatus, TaskPlan
 from app.agent.engine import AgentRunReport, PopAgentEngine
+from app.agent.profiles import AgentProfileRegistry
 from app.automation.executor import BrokeredToolExecutor, ToolExecutionResult
 from app.core.contracts import AssistantMode, CancellationToken, Capability, TaskContract, TaskState
 from app.core.lifecycle import EmergencyStopController, LifecycleError, TaskLifecycleManager
@@ -48,6 +49,8 @@ from app.sensors.speech import SpeechRecognizerService, SpeechTranscriptionResul
 from app.settings.models import OrbitSettings
 from app.ui.floating_base import FloatingPopupBase
 from app.ui.workers import AgentTaskWorker, SpeechTranscribeWorker, ToolExecutionWorker
+from app.workflows.engine import WorkflowEngine
+from app.workflows.teach_mode import TeachModeService, TeachScope
 
 
 class TrustedPermissionDialog(QDialog):
@@ -260,6 +263,9 @@ class PopAgentWindow(FloatingPopupBase):
         camera_service: CameraService | None = None,
         provider_registry: ProviderRegistry | None = None,
         settings: OrbitSettings | None = None,
+        teach_mode: TeachModeService | None = None,
+        workflow_engine: WorkflowEngine | None = None,
+        profile_registry: AgentProfileRegistry | None = None,
         always_on_top: bool = True,
         animations_enabled: bool = True,
         shortcut_label: str = "Alt+Shift+Space",
@@ -283,6 +289,9 @@ class PopAgentWindow(FloatingPopupBase):
         self._camera_service = camera_service
         self._provider_registry = provider_registry
         self._settings = settings
+        self._teach_mode = teach_mode
+        self._workflow_engine = workflow_engine
+        self._profile_registry = profile_registry or AgentProfileRegistry()
         self._stt_thread: QThread | None = None
         self._stt_worker: SpeechTranscribeWorker | None = None
 
@@ -330,6 +339,15 @@ class PopAgentWindow(FloatingPopupBase):
             self.autonomy_combo.setCurrentIndex(a_idx)
         self.autonomy_combo.currentIndexChanged.connect(self._on_autonomy_combo_changed)
 
+        self.profile_combo = QComboBox()
+        for prof in self._profile_registry.list_profiles():
+            self.profile_combo.addItem(prof.name, prof.profile_id)
+        if self._settings is not None:
+            p_idx = self.profile_combo.findData(self._settings.active_agent_profile)
+            if p_idx >= 0:
+                self.profile_combo.setCurrentIndex(p_idx)
+        self.profile_combo.currentIndexChanged.connect(self._on_profile_changed)
+
         self.model_badge = QLabel("Model: None")
         self.model_badge.setObjectName("HintLabel")
 
@@ -344,6 +362,9 @@ class PopAgentWindow(FloatingPopupBase):
 
         self.mic_indicator = QLabel("Mic: Off")
         self.mic_indicator.setObjectName("StatusBadgeSafe")
+
+        self.teach_indicator = QLabel("Teach: Off")
+        self.teach_indicator.setObjectName("StatusBadgeSafe")
 
         self.shortcut_hint = QLabel(shortcut_label)
         self.shortcut_hint.setObjectName("HintLabel")
@@ -368,11 +389,13 @@ class PopAgentWindow(FloatingPopupBase):
 
         header.addWidget(self.title_label)
         header.addWidget(self.autonomy_combo)
+        header.addWidget(self.profile_combo)
         header.addWidget(self.model_badge)
         header.addWidget(self.mode_badge)
         header.addWidget(self.screen_indicator)
         header.addWidget(self.camera_indicator)
         header.addWidget(self.mic_indicator)
+        header.addWidget(self.teach_indicator)
         header.addWidget(self.shortcut_hint)
         header.addStretch(1)
         header.addWidget(self.pin_btn)
@@ -612,6 +635,39 @@ class PopAgentWindow(FloatingPopupBase):
         hist_layout.addLayout(hist_btns)
         hist_layout.addWidget(self.history_list, 1)
         self.tabs.addTab(self.history_tab, "Task History")
+
+        # Tab 8: Teach Mode & Reusable Workflows (Phase 7)
+        self.teach_tab = QWidget()
+        teach_layout = QVBoxLayout(self.teach_tab)
+        trow = QHBoxLayout()
+        self.teach_app_edit = QLineEdit("notepad.exe")
+        self.teach_app_edit.setPlaceholderText("Authorized app for Teach Mode")
+        self.teach_start_btn = QPushButton("Start Teach Recording")
+        self.teach_start_btn.clicked.connect(self.start_teach_recording)
+        self.teach_stop_btn = QPushButton("Stop & Review")
+        self.teach_stop_btn.clicked.connect(self.stop_teach_recording)
+        self.teach_save_btn = QPushButton("Save Workflow")
+        self.teach_save_btn.setObjectName("PrimaryButton")
+        self.teach_save_btn.clicked.connect(self.save_taught_workflow)
+        for wdg in (self.teach_app_edit, self.teach_start_btn, self.teach_stop_btn, self.teach_save_btn):
+            trow.addWidget(wdg)
+        self.teach_steps_list = QListWidget()
+        wrow = QHBoxLayout()
+        self.workflow_combo = QComboBox()
+        self.run_wf_btn = QPushButton("Run Approved Workflow")
+        self.run_wf_btn.clicked.connect(self.run_selected_workflow)
+        self.refresh_wf_btn = QPushButton("Refresh")
+        self.refresh_wf_btn.clicked.connect(self.refresh_workflows_combo)
+        wrow.addWidget(self.workflow_combo, 1)
+        wrow.addWidget(self.run_wf_btn)
+        wrow.addWidget(self.refresh_wf_btn)
+        teach_layout.addLayout(trow)
+        teach_layout.addWidget(self.teach_steps_list, 1)
+        teach_layout.addLayout(wrow)
+        self.tabs.addTab(self.teach_tab, "Teach & Workflows")
+        if self._teach_mode is not None:
+            self._teach_mode.register_indicator_listener(self._on_teach_indicator)
+        self.refresh_workflows_combo()
 
         self.card_layout.addWidget(self.tabs, 1)
 
@@ -1392,6 +1448,7 @@ class PopAgentWindow(FloatingPopupBase):
         self._set_screen_indicator(False)
         self._on_mic_indicator(False, 0.0)
         self._on_camera_indicator(False, "")
+        self._on_teach_indicator(False, False, "")
         self._elapsed_timer.stop()
         self.current_action_label.setText("Action: EMERGENCY STOPPED")
         self.progress_bar.setRange(0, 100)
@@ -1422,3 +1479,81 @@ class PopAgentWindow(FloatingPopupBase):
     def show_floating(self) -> None:
         super().show_floating()
         self.task_input.setFocus()
+
+    def _on_profile_changed(self) -> None:
+        pid = str(self.profile_combo.currentData() or "general")
+        if self._settings is not None:
+            self._settings.active_agent_profile = pid
+        if self._agent_engine is not None:
+            prof = self._agent_engine.set_active_profile(pid)
+            self._log_activity(f"Switched Pop specialized profile to '{prof.name}'.")
+
+    def _on_teach_indicator(self, active: bool, paused: bool, reason: str) -> None:
+        if active and paused:
+            self.teach_indicator.setText("Teach: PAUSED")
+            self.teach_indicator.setObjectName("StatusBadgeWarn")
+        elif active:
+            self.teach_indicator.setText("Teach: RECORDING")
+            self.teach_indicator.setObjectName("StatusBadgeDanger")
+        else:
+            self.teach_indicator.setText("Teach: Off")
+            self.teach_indicator.setObjectName("StatusBadgeSafe")
+        self.teach_indicator.style().unpolish(self.teach_indicator)
+        self.teach_indicator.style().polish(self.teach_indicator)
+        if reason:
+            self._log_activity(reason)
+
+    def start_teach_recording(self) -> None:
+        if self._teach_mode is None:
+            return
+        try:
+            self._teach_mode.start_recording(
+                authorized_app=self.teach_app_edit.text().strip(),
+                scopes={TeachScope.APP_OPEN, TeachScope.UI_INTERACTIONS, TeachScope.FILE_OPERATIONS, TeachScope.CONNECTOR_OPERATIONS},
+            )
+            self.teach_steps_list.clear()
+        except Exception as exc:
+            self._log_activity(f"Teach Mode blocked: {exc}")
+
+    def stop_teach_recording(self) -> None:
+        if self._teach_mode is None:
+            return
+        actions = self._teach_mode.stop_recording()
+        self.teach_steps_list.clear()
+        for act in actions:
+            self.teach_steps_list.addItem(f"[{act.scope.value}] {act.tool_name}: {act.summary}")
+
+    def save_taught_workflow(self) -> None:
+        if self._teach_mode is None or self._workflow_engine is None:
+            return
+        try:
+            wf = self._teach_mode.build_workflow(
+                name=self.task_input.text().strip() or f"Workflow for {self.teach_app_edit.text().strip()}",
+            )
+            self._workflow_engine.save_workflow(wf, approve=False)
+            self.refresh_workflows_combo()
+            self._log_activity(f"Saved Teach Mode workflow draft '{wf.name}' (approve in Settings -> Memory -> Workflows).")
+        except Exception as exc:
+            self._log_activity(f"Could not save taught workflow: {exc}")
+
+    def refresh_workflows_combo(self) -> None:
+        if not hasattr(self, "workflow_combo"):
+            return
+        self.workflow_combo.clear()
+        if self._workflow_engine is None:
+            return
+        for wf in self._workflow_engine.list_workflows():
+            state = "Approved" if wf.approved else "Draft"
+            self.workflow_combo.addItem(f"{wf.name} [{state}]", wf.workflow_id)
+
+    def run_selected_workflow(self) -> None:
+        if self._workflow_engine is None:
+            return
+        wf_id = str(self.workflow_combo.currentData() or "")
+        if not wf_id:
+            return
+        try:
+            res = self._workflow_engine.run_workflow(wf_id)
+            self._log_activity(f"Workflow '{res.workflow_name}' finished with status '{res.status}'.")
+        except Exception as exc:
+            self._log_activity(f"Workflow blocked/failed: {exc}")

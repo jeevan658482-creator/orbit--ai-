@@ -14,6 +14,12 @@ from app.integrations.browsers import BrowserConnector, DetectedBrowser, detect_
 from app.integrations.dev_tools import DetectedDevTool, DevToolsConnector, detect_dev_tools
 from app.integrations.discovery import DiscoveredAppEntry, InstalledAppDiscoveryService
 from app.integrations.google_workspace import GoogleOAuthClientConfig, GoogleWorkspaceConnector
+from app.integrations.mcp_client import (
+    MCPClientManager,
+    MCPResourceDescriptor,
+    MCPServerConfig,
+    MCPToolDescriptor,
+)
 from app.integrations.microsoft_office import (
     MicrosoftOfficeConnector,
     OfficeDetectionStatus,
@@ -35,6 +41,10 @@ __all__ = [
     "InstalledAppDiscoveryService",
     "IntegrationMethod",
     "IntegrationStatus",
+    "MCPClientManager",
+    "MCPResourceDescriptor",
+    "MCPServerConfig",
+    "MCPToolDescriptor",
     "MicrosoftOfficeConnector",
     "OfficeDetectionStatus",
     "detect_dev_tools",

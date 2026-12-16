@@ -28,8 +28,11 @@ from PySide6.QtWidgets import (
 
 from app.chat.interface import ChatMessage, ChatService
 from app.core.contracts import AssistantMode, CancellationToken, Capability
+from app.memory.personal_memory import PersonalMemoryService
 from app.memory.storage import LocalStorage, summarize_title
+from app.memory.universal_search import UniversalSearchService
 from app.models.contracts import ModelDescriptor, ModelGenerationConfig, ProviderId
+from app.models.http_transport import is_loopback_url
 from app.permissions.manager import PermissionManager, PermissionPolicy
 from app.permissions.models import PermissionLevel
 from app.sensors.audio import MicrophoneService
@@ -38,6 +41,7 @@ from app.sensors.tts import TextToSpeechService
 from app.settings.models import OrbitSettings, ThemeMode
 from app.ui.floating_base import FloatingPopupBase
 from app.ui.markdown_render import render_conversation_html
+from app.ui.phase7_panel import UniversalSearchDialog
 from app.ui.workers import ChatStreamWorker, SpeechTranscribeWorker
 
 
@@ -81,6 +85,8 @@ class OrbitChatWindow(FloatingPopupBase):
         tts_service: TextToSpeechService | None = None,
         permission_manager: PermissionManager | None = None,
         policy: PermissionPolicy | None = None,
+        memory_service: PersonalMemoryService | None = None,
+        search_service: UniversalSearchService | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(
@@ -96,6 +102,9 @@ class OrbitChatWindow(FloatingPopupBase):
         self._tts_service = tts_service
         self._permission_manager = permission_manager
         self._policy = policy
+        self._memory_service = memory_service
+        self._search_service = search_service
+        self._search_dialog: UniversalSearchDialog | None = None
         self._stt_thread: QThread | None = None
         self._stt_worker: SpeechTranscribeWorker | None = None
 
@@ -137,6 +146,16 @@ class OrbitChatWindow(FloatingPopupBase):
         self.new_chat_btn.setToolTip("Start a new conversation (Ctrl+N)")
         self.new_chat_btn.clicked.connect(self.start_new_chat)
 
+        self.temp_chat_btn = QPushButton("Temp")
+        self.temp_chat_btn.setObjectName("ToolIconButton")
+        self.temp_chat_btn.setCheckable(True)
+        self.temp_chat_btn.setToolTip("Temporary chat (not saved to conversation history or memory)")
+
+        self.search_btn = QPushButton("Search")
+        self.search_btn.setObjectName("ToolIconButton")
+        self.search_btn.setToolTip("Open Orbit Universal Search")
+        self.search_btn.clicked.connect(self.open_universal_search)
+
         self.expand_btn = QPushButton("Expand")
         self.expand_btn.setObjectName("ToolIconButton")
         self.expand_btn.setToolTip("Expand or collapse conversation area")
@@ -168,6 +187,8 @@ class OrbitChatWindow(FloatingPopupBase):
         header.addStretch(1)
         header.addWidget(self.history_btn)
         header.addWidget(self.new_chat_btn)
+        header.addWidget(self.temp_chat_btn)
+        header.addWidget(self.search_btn)
         header.addWidget(self.expand_btn)
         header.addWidget(self.pin_btn)
         header.addWidget(self.pop_switch_btn)
@@ -560,25 +581,45 @@ class OrbitChatWindow(FloatingPopupBase):
             self.set_expanded(True)
 
         cfg = self._current_generation_config()
-        if self._conversation_id is None:
-            rec = self._storage.create_conversation(
-                title=summarize_title(prompt),
-                provider_id=cfg.provider_id.value,
-                model_id=cfg.model,
-            )
-            self._conversation_id = rec.conversation_id
+        if not self.is_temporary:
+            if self._conversation_id is None:
+                rec = self._storage.create_conversation(
+                    title=summarize_title(prompt),
+                    provider_id=cfg.provider_id.value,
+                    model_id=cfg.model,
+                )
+                self._conversation_id = rec.conversation_id
 
-        self._storage.append_message(
-            self._conversation_id,
-            "user",
-            prompt,
-            model_id=cfg.model,
-            provider_id=cfg.provider_id.value,
-        )
+            self._storage.append_message(
+                self._conversation_id,
+                "user",
+                prompt,
+                model_id=cfg.model,
+                provider_id=cfg.provider_id.value,
+            )
+            self.refresh_history_list()
         self._turns.append(("user", prompt))
         self.input_box.clear()
-        self.refresh_history_list()
         self._start_stream_for_current_turns(cfg)
+
+    @property
+    def is_temporary(self) -> bool:
+        return self.temp_chat_btn.isChecked()
+
+    def open_universal_search(self) -> None:
+        if self._search_service is None:
+            self.status_label.setText("Universal Search service unavailable.")
+            return
+        if self._search_dialog is None:
+            self._search_dialog = UniversalSearchDialog(
+                search_service=self._search_service,
+                settings=self._settings,
+                parent=self,
+            )
+            self._search_dialog.open_conversation_requested.connect(self.load_conversation)
+        self._search_dialog.show()
+        self._search_dialog.raise_()
+        self._search_dialog.activateWindow()
 
     def regenerate_last_response(self) -> None:
         if self.is_generating:
@@ -604,6 +645,16 @@ class OrbitChatWindow(FloatingPopupBase):
         ]
         if not chat_history:
             return
+        if self._memory_service is not None and self._memory_service.enabled and not self.is_temporary:
+            latest_user = next((m.content for m in reversed(chat_history) if m.role == "user"), "")
+            is_cloud = not is_loopback_url(cfg.endpoint)
+            ctx_block = self._memory_service.format_context_block(
+                latest_user,
+                limit=self._settings.memory_context_limit,
+                is_cloud_provider=is_cloud,
+            )
+            if ctx_block:
+                chat_history.insert(0, ChatMessage(role="system", content=ctx_block))
 
         self._streaming_buffer = ""
         self._rerender_conversation()
@@ -654,7 +705,7 @@ class OrbitChatWindow(FloatingPopupBase):
         cfg = self._active_config
         if text:
             self._turns.append(("assistant", text))
-            if self._conversation_id is not None:
+            if not self.is_temporary and self._conversation_id is not None:
                 self._storage.append_message(
                     self._conversation_id,
                     "assistant",
@@ -675,7 +726,7 @@ class OrbitChatWindow(FloatingPopupBase):
         if partial:
             note = f"{partial}\n\n_(Generation stopped by user)_"
             self._turns.append(("assistant", note))
-            if self._conversation_id is not None:
+            if not self.is_temporary and self._conversation_id is not None:
                 self._storage.append_message(self._conversation_id, "assistant", note)
         else:
             self._turns.append(("system", "Generation stopped by user."))

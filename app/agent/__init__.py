@@ -17,6 +17,7 @@ from app.agent.evaluator import EvaluatedStepPermission, PermissionEvaluator
 from app.agent.observation import EnvironmentObservation, EnvironmentObserver
 from app.agent.parser import PlanParseError, StructuredPlanParser
 from app.agent.planner import AITaskPlanner, PlanningTelemetry
+from app.agent.profiles import BUILTIN_AGENT_PROFILES, AgentProfile, AgentProfileRegistry
 from app.agent.recovery import ErrorRecoveryManager, RecoveryAction, RecoveryDecision, TaskCheckpoint
 from app.agent.selector import SelectedTool, ToolSelectionError, ToolSelector
 from app.agent.understanding import ObjectiveAnalyzer, TaskObjective
@@ -27,7 +28,10 @@ __all__ = [
     "AgentCallbacks",
     "AgentExecutionLimits",
     "AgentPlanner",
+    "AgentProfile",
+    "AgentProfileRegistry",
     "AgentRunReport",
+    "BUILTIN_AGENT_PROFILES",
     "DetailedModelCapabilities",
     "EnvironmentObservation",
     "EnvironmentObserver",

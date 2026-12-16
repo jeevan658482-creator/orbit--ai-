@@ -67,6 +67,10 @@ class SystemTrayManager(QObject):
         if self._available:
             self._tray.show()
 
+    def show_message(self, title: str, message: str) -> None:
+        if self._available:
+            self._tray.showMessage(title, message)
+
     def hide(self) -> None:
         self._tray.hide()
 

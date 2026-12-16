@@ -175,6 +175,100 @@ class LocalStorage:
 
                 CREATE INDEX IF NOT EXISTS idx_task_runs_updated
                     ON task_runs(updated_at DESC);
+
+                CREATE TABLE IF NOT EXISTS memories (
+                    memory_id TEXT PRIMARY KEY,
+                    category TEXT NOT NULL,
+                    scope TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    content_hash TEXT NOT NULL,
+                    keywords_json TEXT NOT NULL,
+                    embedding_json TEXT NOT NULL DEFAULT '[]',
+                    source_mode TEXT NOT NULL DEFAULT 'orbit_chat',
+                    access_count INTEGER NOT NULL DEFAULT 1,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    expires_at TEXT DEFAULT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_memories_cat_updated
+                    ON memories(category, updated_at DESC);
+
+                CREATE INDEX IF NOT EXISTS idx_memories_hash
+                    ON memories(category, content_hash);
+
+                CREATE TABLE IF NOT EXISTS workflows (
+                    workflow_id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    approved INTEGER NOT NULL DEFAULT 0,
+                    trusted INTEGER NOT NULL DEFAULT 0,
+                    definition_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS workflow_runs (
+                    run_id TEXT PRIMARY KEY,
+                    workflow_id TEXT NOT NULL,
+                    workflow_name TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    dry_run INTEGER NOT NULL DEFAULT 0,
+                    completed_steps_json TEXT NOT NULL,
+                    variables_json TEXT NOT NULL,
+                    error_summary TEXT NOT NULL,
+                    duration_seconds REAL NOT NULL,
+                    started_at TEXT NOT NULL,
+                    finished_at TEXT NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_workflow_runs_started
+                    ON workflow_runs(started_at DESC);
+
+                CREATE TABLE IF NOT EXISTS scheduled_tasks (
+                    schedule_id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    frequency TEXT NOT NULL,
+                    run_spec TEXT NOT NULL,
+                    action_type TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    enabled INTEGER NOT NULL DEFAULT 0,
+                    approved INTEGER NOT NULL DEFAULT 0,
+                    last_run_at TEXT DEFAULT NULL,
+                    next_run_at TEXT DEFAULT NULL,
+                    last_status TEXT NOT NULL DEFAULT 'idle',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS event_triggers (
+                    trigger_id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    trigger_type TEXT NOT NULL,
+                    target_pattern TEXT NOT NULL,
+                    workflow_id TEXT NOT NULL,
+                    enabled INTEGER NOT NULL DEFAULT 0,
+                    approved INTEGER NOT NULL DEFAULT 0,
+                    cooldown_seconds INTEGER NOT NULL DEFAULT 30,
+                    last_fired_at TEXT DEFAULT NULL,
+                    fire_count INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS mcp_servers (
+                    server_id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    transport_type TEXT NOT NULL,
+                    endpoint_or_command TEXT NOT NULL,
+                    args_json TEXT NOT NULL DEFAULT '[]',
+                    auth_vault_target TEXT NOT NULL DEFAULT '',
+                    enabled INTEGER NOT NULL DEFAULT 0,
+                    approved INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
                 """
             )
             self._conn.commit()
@@ -569,6 +663,19 @@ class LocalStorage:
             if self._closed:
                 return
             self._conn.execute("DELETE FROM task_runs")
+            self._conn.commit()
+
+    def execute_query(self, sql: str, params: tuple[object, ...] = ()) -> list[sqlite3.Row]:
+        with self._lock:
+            if self._closed:
+                return []
+            return self._conn.execute(sql, params).fetchall()
+
+    def execute_write(self, sql: str, params: tuple[object, ...] = ()) -> None:
+        with self._lock:
+            if self._closed:
+                return
+            self._conn.execute(sql, params)
             self._conn.commit()
 
     def close(self) -> None:

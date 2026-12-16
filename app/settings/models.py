@@ -107,9 +107,16 @@ class OrbitSettings:
     tts_auto_speak: bool = False
     camera_device_id: str = ""
 
-    # Memory (Phase 7)
+    # Memory & Search (Phase 7)
     memory_enabled: bool = False
+    memory_allow_cloud: bool = False
+    memory_context_limit: int = 5
     history_retention_days: int = 30
+    embedding_enabled: bool = False
+    embedding_endpoint: str = "http://127.0.0.1:1234/v1/embeddings"
+    embedding_model: str = ""
+    search_include_remote: bool = False
+    active_agent_profile: str = "general"
 
     # Privacy
     telemetry_enabled: bool = False
@@ -170,7 +177,14 @@ class OrbitSettings:
             "tts_auto_speak": self.tts_auto_speak,
             "camera_device_id": self.camera_device_id,
             "memory_enabled": self.memory_enabled,
+            "memory_allow_cloud": self.memory_allow_cloud,
+            "memory_context_limit": self.memory_context_limit,
             "history_retention_days": self.history_retention_days,
+            "embedding_enabled": self.embedding_enabled,
+            "embedding_endpoint": self.embedding_endpoint,
+            "embedding_model": self.embedding_model,
+            "search_include_remote": self.search_include_remote,
+            "active_agent_profile": self.active_agent_profile,
             "telemetry_enabled": self.telemetry_enabled,
             "audit_logging_enabled": self.audit_logging_enabled,
             "camera_indicator_required": self.camera_indicator_required,
@@ -291,6 +305,19 @@ class OrbitSettings:
         settings.tts_auto_speak = bool(data.get("tts_auto_speak", False))
         settings.camera_device_id = str(data.get("camera_device_id", "")).strip()
         settings.memory_enabled = bool(data.get("memory_enabled", False))
+        settings.memory_allow_cloud = bool(data.get("memory_allow_cloud", False))
+        try:
+            settings.memory_context_limit = max(1, min(20, int(data.get("memory_context_limit", 5))))
+        except (TypeError, ValueError):
+            settings.memory_context_limit = 5
+        settings.embedding_enabled = bool(data.get("embedding_enabled", False))
+        settings.embedding_endpoint = (
+            str(data.get("embedding_endpoint", "http://127.0.0.1:1234/v1/embeddings")).strip()
+            or "http://127.0.0.1:1234/v1/embeddings"
+        )
+        settings.embedding_model = str(data.get("embedding_model", "")).strip()
+        settings.search_include_remote = bool(data.get("search_include_remote", False))
+        settings.active_agent_profile = str(data.get("active_agent_profile", "general")).strip() or "general"
         raw_days = data.get("history_retention_days", 30)
         try:
             settings.history_retention_days = max(1, min(365, int(raw_days)))

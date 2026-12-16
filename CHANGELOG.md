@@ -2,6 +2,14 @@
 
 ## 0.1.0 (unreleased)
 
+### Phase 7 — Memory, Teach Mode, Workflows and Extensions
+- Implemented local-first SQLite Personal Memory & Context Retrieval (`app/memory/personal_memory.py`, `app/memory/storage.py`) across all 10 memory categories, short/long-term scopes, duplicate detection, secret refusal, Temporary Chat exclusion (`OrbitChatWindow.is_temporary`), keyword + optional local HTTP embedding ranking, and cloud-provider sharing guards.
+- Implemented scoped Universal Search (`app/memory/universal_search.py`, `UniversalSearchDialog`) across user-selected `allowed_directories`, conversations, task history, workflows, installed apps, documents, source code, and connected Google Drive/Gmail without whole-disk indexing.
+- Implemented Pop Teach Mode (`app/workflows/teach_mode.py`), Reusable JSON Workflow Engine (`app/workflows/models.py`, `app/workflows/engine.py`) with validation, conditions, variables, dry-run, pause/resume/cancel, AI draft generation, and untrusted import gating, plus Local Task Scheduler & loop/cooldown-protected Event Triggers (`app/workflows/scheduler.py`).
+- Implemented Orbit Extensions (`app/plugins/manager.py`) with manifest compatibility/permission review and isolated subprocess workers, JSON-RPC 2.0 `MCPClientManager` (`app/integrations/mcp_client.py`), and 6 specialized Pop profiles (`app/agent/profiles.py`).
+- Added functional Settings sub-tabs (**Memory**, **Workflows**, **Automations**, **Extensions**, **Search**) via `app/ui/phase7_panel.py`, wired Pop Profiles + Teach tab in `PopAgentWindow`, Search + Temp Chat + memory retrieval in `OrbitChatWindow`, and lightweight scheduler ticking in `OrbitDesktopApp`.
+- Created `docs/MEMORY.md`, `docs/TEACH_MODE.md`, `docs/WORKFLOWS.md`, `docs/AUTOMATIONS.md`, `docs/PLUGINS.md`, `docs/MCP_SETUP.md`; updated project docs, `website/index.html`, and added `tests/test_phase7_memory_workflows_extensions.py`.
+
 ### Phase 6 — Voice, Camera and Application Integrations
 - Added `python-docx>=1.2.0`, `openpyxl>=3.1.5`, `python-pptx>=1.0.2`, and `Pillow>=13.0.0` to `requirements.txt` and `pyproject.toml`.
 - Implemented permission-controlled sensor & voice services (`app/sensors/`): `MicrophoneService` (`QtMultimedia` push-to-talk, RMS level meter, WAV encoding, Emergency Stop cleanup), `SpeechRecognizerService` (local Whisper HTTP, optional local `faster-whisper` without auto-downloading models, and explicitly consented BYOK cloud STT), `TextToSpeechService` (native offline `QtTextToSpeech` Windows voices), and `CameraService` (preview, single-frame capture, visible active indicator, vision checks, explicit external upload consent, and automatic hardware release).
