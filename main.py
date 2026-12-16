@@ -1,4 +1,4 @@
-"""Minimal Phase 1 entry point for Orbit."""
+"""Desktop entry point for Orbit (Phase 2 UI, tray, and global shortcuts)."""
 
 from __future__ import annotations
 
@@ -13,23 +13,46 @@ from app.core.bootstrap import create_application_context
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="orbit",
-        description="Orbit (0.1.0) — Think with Orbit. Act with Pop. [Phase 1 Scaffold]",
+        description="Orbit (0.1.0) — Think with Orbit. Act with Pop.",
     )
     parser.add_argument(
         "--json",
         action="store_true",
-        help="Print Phase 1 status summary as JSON.",
+        help="Print current status summary as JSON without launching the desktop UI.",
+    )
+    parser.add_argument(
+        "--status",
+        action="store_true",
+        help="Print human-readable status summary without launching the desktop UI.",
+    )
+    parser.add_argument(
+        "--mode",
+        choices=("chat", "pop", "settings", "tray"),
+        default="chat",
+        help="Initial surface to show on launch (default: chat).",
+    )
+    parser.add_argument(
+        "--no-tray",
+        action="store_true",
+        help="Disable system tray integration (useful for automated diagnostics).",
     )
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    parser = build_parser()
-    args = parser.parse_args(list(argv) if argv is not None else None)
-    context = create_application_context()
-    summary = context.status_summary()
+def _print_status(as_json: bool) -> int:
+    from pathlib import Path
 
-    if args.json:
+    from app.security.credentials import InMemoryCredentialStore
+
+    context = create_application_context(
+        db_path=Path(":memory:"),
+        credential_store=InMemoryCredentialStore(),
+    )
+    try:
+        summary = context.status_summary()
+    finally:
+        context.storage.close()
+    if as_json:
         print(json.dumps(summary, indent=2))
     else:
         print(f"{summary['application']} {summary['version']} — {summary['tagline']}")
@@ -40,8 +63,48 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"autonomy={summary['autonomy_level']}; "
             f"chat_computer_control={summary['chat_has_computer_control']}"
         )
-        print("Runtime UI, hotkeys, AI adapters, and computer control are not active in Phase 1.")
+        print("Desktop UI & global shortcuts enabled; AI adapters and computer control remain off.")
     return 0
+
+
+def launch_desktop_app(*, mode: str = "chat", enable_tray: bool = True) -> int:
+    """Launch the single-instance PySide6 desktop shell."""
+    from PySide6.QtWidgets import QApplication
+
+    from app.ui.controller import OrbitDesktopApp
+
+    qt_app = QApplication.instance()
+    owns_app = qt_app is None
+    if qt_app is None:
+        qt_app = QApplication(sys.argv)
+    qt_app.setApplicationName("Orbit")
+    qt_app.setApplicationVersion("0.1.0")
+
+    controller = OrbitDesktopApp(app=qt_app, enable_tray=enable_tray)
+    command_map = {
+        "chat": "show_chat",
+        "pop": "show_pop",
+        "settings": "show_settings",
+        "tray": "show_chat",
+    }
+    if not controller.acquire_single_instance(command_map.get(mode, "show_chat")):
+        return 0
+
+    controller.start(initial_mode=mode, show_on_start=(mode != "tray"))
+    qt_app.aboutToQuit.connect(controller.hotkey_manager.unregister_all)
+    qt_app.aboutToQuit.connect(controller.single_instance.release)
+    qt_app.aboutToQuit.connect(controller.context.storage.close)
+    if owns_app:
+        return qt_app.exec()
+    return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(list(argv) if argv is not None else None)
+    if args.json or args.status:
+        return _print_status(as_json=args.json)
+    return launch_desktop_app(mode=args.mode, enable_tray=not args.no_tray)
 
 
 if __name__ == "__main__":

@@ -6,26 +6,41 @@
 
 Repository: <https://github.com/jeevan658482-creator/orbit--ai->
 
-> **Phase 1 Status:** Initialization scaffold, security & permission foundation, architecture documentation, and initial static website. There is no desktop GUI runtime, AI model connection, computer control, or downloadable installer yet.
+> **Phase 3 Status:** Modular local-first & BYOK cloud AI providers, Windows Credential Manager API key storage, streaming Orbit Chat with Markdown rendering and SQLite conversation history, and Pop Agent planning foundations are implemented. Autonomous computer control (Phases 4–5), sensors/integrations (Phase 6), and Windows installer (Phase 9) are not enabled yet.
 
-## Overview
+## Supported AI Providers
 
-- **Orbit Chat** (`Alt + Space`, planned): Floating conversational AI assistant with zero autonomous computer-control privileges.
-- **Pop Agent** (`Alt + Shift + Space`, planned): Permission-controlled autonomous task assistant for authorized Windows workflows.
+- **Local (Local-First Default)**: LM Studio (`http://127.0.0.1:1234/v1` default), Ollama (`http://127.0.0.1:11434`), Custom OpenAI-Compatible endpoints.
+- **Cloud (Opt-In BYOK via Windows Credential Manager)**: OpenAI, Google Gemini, Anthropic Claude, Groq, OpenRouter.
+- **Offline Mode**: Blocks non-local cloud requests while allowing localhost providers.
 
-## Quick Start (Phase 1)
+## Quick Start
 
-Use the project virtual environment:
+Launch the Orbit desktop shell (single instance, starts Orbit Chat + tray + floating dot + global shortcuts):
 
 ```powershell
 .venv\Scripts\python.exe main.py
+```
+
+Launch directly into a specific surface (`chat`, `pop`, `settings`, or `tray`):
+
+```powershell
+.venv\Scripts\python.exe main.py --mode pop
+.venv\Scripts\python.exe main.py --mode settings
+.venv\Scripts\python.exe main.py --mode tray
+```
+
+Print status summary without launching UI:
+
+```powershell
+.venv\Scripts\python.exe main.py --status
 .venv\Scripts\python.exe main.py --json
 ```
 
-Run the Phase 1 security and scaffold test suite:
+Run the test suite:
 
 ```powershell
-.venv\Scripts\python.exe -m unittest discover -s tests
+.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
 Preview the static website locally:
@@ -34,14 +49,9 @@ Preview the static website locally:
 .venv\Scripts\python.exe -m http.server 8080 --directory website
 ```
 
-To recreate `.venv` if needed:
-
-```powershell
-python -m venv .venv
-```
-
 ## Documentation
 
+- [Progress & Known Limitations](PROGRESS.md)
 - [Project Roadmap](PROJECT_PLAN.md)
 - [Architecture Overview](ARCHITECTURE.md)
 - [Security Requirements](SECURITY.md)

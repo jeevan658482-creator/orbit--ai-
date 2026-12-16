@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -14,6 +15,7 @@ from app.core.bootstrap import create_application_context
 from app.core.contracts import AssistantMode, Capability
 from app.permissions.models import AutonomyLevel, PermissionLevel
 from app.security.boundaries import TrustSource
+from app.security.credentials import InMemoryCredentialStore
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -26,19 +28,26 @@ class ChatAndBootstrapTests(unittest.TestCase):
 
         response = chat.send_message("Explain Orbit architecture.")
         self.assertEqual(response.untrusted_output.source, TrustSource.MODEL_OUTPUT)
-        self.assertIn("Phase 1", response.text)
+        self.assertIn("No live AI provider", response.text)
 
     def test_bootstrap_context_defaults(self) -> None:
-        ctx = create_application_context()
-        summary = ctx.status_summary()
-        self.assertEqual(summary["application"], "Orbit")
-        self.assertEqual(summary["version"], "0.1.0")
-        self.assertEqual(summary["autonomy_level"], AutonomyLevel.MANUAL.value)
-        self.assertEqual(summary["capabilities_denied_by_default"], len(Capability))
-        self.assertFalse(summary["chat_has_computer_control"])
-        self.assertFalse(summary["runtime_active"])
-        for cap in Capability:
-            self.assertEqual(ctx.policy.get_level(cap), PermissionLevel.DENIED)
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx = create_application_context(
+                db_path=Path(tmp) / "orbit.db",
+                credential_store=InMemoryCredentialStore(),
+            )
+            try:
+                summary = ctx.status_summary()
+                self.assertEqual(summary["application"], "Orbit")
+                self.assertEqual(summary["version"], "0.1.0")
+                self.assertEqual(summary["autonomy_level"], AutonomyLevel.MANUAL.value)
+                self.assertEqual(summary["capabilities_denied_by_default"], len(Capability))
+                self.assertFalse(summary["chat_has_computer_control"])
+                self.assertFalse(summary["runtime_active"])
+                for cap in Capability:
+                    self.assertEqual(ctx.policy.get_level(cap), PermissionLevel.DENIED)
+            finally:
+                ctx.storage.close()
 
     def test_main_entry_point_json(self) -> None:
         buf = io.StringIO()

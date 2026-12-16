@@ -1,0 +1,363 @@
+"""Desktop application controller integrating windows, tray, hotkeys, AI providers, and SQLite."""
+
+from __future__ import annotations
+
+import ctypes
+import ctypes.wintypes
+import sys
+from typing import Callable
+
+from PySide6.QtCore import QAbstractNativeEventFilter, QObject
+from PySide6.QtWidgets import QApplication
+
+from app.chat.interface import RegistryChatProvider
+from app.core.bootstrap import OrbitContext, create_application_context
+from app.core.contracts import Capability
+from app.core.single_instance import DEFAULT_INSTANCE_NAME, SingleInstanceGuard
+from app.hotkeys.win32_hotkeys import (
+    WM_HOTKEY,
+    GlobalHotkeyManager,
+    HotkeyBackend,
+    HotkeyRegistrationResult,
+)
+from app.models.contracts import ModelDescriptor, ModelGenerationConfig, ProviderId
+from app.permissions.models import AutonomyLevel, PermissionLevel
+from app.settings.models import OrbitSettings, ThemeMode
+from app.settings.store import SettingsStore
+from app.ui.chat_window import OrbitChatWindow
+from app.ui.floating_dot import FloatingDotWidget
+from app.ui.icons import create_orbit_icon
+from app.ui.pop_window import PopAgentWindow, QtApprovalPrompt
+from app.ui.settings_window import SettingsWindow
+from app.ui.themes import build_stylesheet, get_palette
+from app.ui.tray import SystemTrayManager
+
+
+class _Win32HotkeyEventFilter(QAbstractNativeEventFilter):
+    """Routes Windows WM_HOTKEY messages directly to GlobalHotkeyManager."""
+
+    def __init__(self, handler: Callable[[int], bool]) -> None:
+        super().__init__()
+        self._handler = handler
+
+    def nativeEventFilter(self, eventType, message):  # noqa: N802, ANN001
+        if sys.platform == "win32" and bytes(eventType) == b"windows_generic_MSG" and message is not None:
+            msg = ctypes.wintypes.MSG.from_address(int(message))
+            if msg.message == WM_HOTKEY:
+                if self._handler(int(msg.wParam)):
+                    return True, 0
+        return False, 0
+
+
+class OrbitDesktopApp(QObject):
+    """Coordinates Orbit Chat, Pop Agent, Settings, Floating Dot, Tray, Hotkeys, and AI."""
+
+    def __init__(
+        self,
+        *,
+        app: QApplication,
+        context: OrbitContext | None = None,
+        settings_store: SettingsStore | None = None,
+        hotkey_backend: HotkeyBackend | None = None,
+        instance_name: str = DEFAULT_INSTANCE_NAME,
+        enable_tray: bool = True,
+    ) -> None:
+        super().__init__(app)
+        self.app = app
+        self._shutting_down = False
+        self.context = context or create_application_context()
+        self.settings_store = settings_store or SettingsStore()
+        self.settings: OrbitSettings = self.settings_store.load()
+        self._apply_settings_to_policy()
+
+        # Connect ChatService to the modular ProviderRegistry
+        self.context.chat_service.set_provider(
+            RegistryChatProvider(
+                self.context.provider_registry,
+                self.current_generation_config,
+            )
+        )
+
+        self.icon = create_orbit_icon()
+        self.app.setWindowIcon(self.icon)
+        self.app.setQuitOnLastWindowClosed(False)
+
+        self.single_instance = SingleInstanceGuard(server_name=instance_name, parent=self)
+        self.hotkey_manager = GlobalHotkeyManager(backend=hotkey_backend)
+        self._native_filter = _Win32HotkeyEventFilter(self.hotkey_manager.handle_hotkey_id)
+        self.app.installNativeEventFilter(self._native_filter)
+
+        # Windows
+        self.chat_window = OrbitChatWindow(
+            self.context.chat_service,
+            storage=self.context.storage,
+            settings=self.settings,
+        )
+        self.pop_window = PopAgentWindow(
+            lifecycle=self.context.lifecycle,
+            emergency_stop=self.context.emergency_stop,
+            permission_manager=self.context.permission_manager,
+            policy=self.context.policy,
+            planner_foundation=self.context.planner_foundation,
+            always_on_top=self.settings.always_on_top,
+            animations_enabled=self.settings.animations_enabled,
+            shortcut_label=self.settings.pop_shortcut,
+        )
+        self.pop_window.set_model_context(
+            self.settings.selected_provider, self.settings.selected_model
+        )
+        self.context.permission_manager.set_approval_prompt(
+            QtApprovalPrompt(parent_provider=self.pop_window)
+        )
+
+        self.floating_dot = FloatingDotWidget(always_on_top=self.settings.always_on_top)
+        self.settings_window = SettingsWindow(
+            settings=self.settings,
+            hotkey_manager=self.hotkey_manager,
+            policy=self.context.policy,
+            permission_manager=self.context.permission_manager,
+            audit_sink=self.context.audit_sink,
+            provider_registry=self.context.provider_registry,
+            identity=self.context.identity,
+        )
+        self.tray = SystemTrayManager(self.icon, parent=self) if enable_tray else None
+
+        self._wire_signals()
+        self.apply_theme(self.settings.theme)
+        self.set_floating_dot_visible(self.settings.show_floating_dot)
+        if self.tray is not None:
+            self.tray.update_shortcut_labels(
+                self.settings.chat_shortcut, self.settings.pop_shortcut
+            )
+            self.tray.set_dot_checked(self.settings.show_floating_dot)
+
+    def current_generation_config(self) -> ModelGenerationConfig:
+        pid = ProviderId(self.settings.selected_provider)
+        return ModelGenerationConfig(
+            provider_id=pid,
+            model=self.settings.selected_model,
+            endpoint=self.settings.endpoint_for_provider(pid.value),
+            temperature=self.settings.temperature,
+            max_tokens=self.settings.max_tokens,
+            timeout_seconds=float(self.settings.request_timeout_seconds),
+            offline_mode=self.settings.offline_mode,
+        )
+
+    def _apply_settings_to_policy(self) -> None:
+        self.context.policy.autonomy_level = AutonomyLevel(self.settings.autonomy_level)
+        for cap in Capability:
+            raw_lvl = self.settings.capability_levels.get(cap.value, PermissionLevel.DENIED.value)
+            self.context.policy.set_level(cap, PermissionLevel(raw_lvl))
+
+    def _wire_signals(self) -> None:
+        self.chat_window.open_settings_requested.connect(self.show_settings)
+        self.chat_window.open_pop_requested.connect(self.show_pop)
+        self.chat_window.model_selected.connect(self._on_model_selected)
+        self.chat_window.pin_toggled.connect(self._on_always_on_top_changed)
+
+        self.pop_window.open_settings_requested.connect(self.show_settings)
+        self.pop_window.open_chat_requested.connect(self.show_chat)
+        self.pop_window.pin_toggled.connect(self._on_always_on_top_changed)
+
+        self.floating_dot.chat_requested.connect(self.toggle_chat)
+        self.floating_dot.pop_requested.connect(self.toggle_pop)
+        self.floating_dot.settings_requested.connect(self.show_settings)
+        self.floating_dot.hide_dot_requested.connect(lambda: self.set_floating_dot_visible(False))
+
+        self.settings_window.theme_changed.connect(
+            lambda mode: self.apply_theme(ThemeMode(mode))
+        )
+        self.settings_window.always_on_top_changed.connect(self._on_always_on_top_changed)
+        self.settings_window.floating_dot_changed.connect(self.set_floating_dot_visible)
+        self.settings_window.animations_changed.connect(self._on_animations_changed)
+        self.settings_window.shortcuts_applied.connect(self.update_shortcuts)
+        self.settings_window.permissions_changed.connect(self.pop_window.refresh_permission_summary)
+        self.settings_window.models_detected.connect(self._on_models_detected)
+        self.settings_window.ai_settings_changed.connect(self._on_ai_settings_changed)
+        self.settings_window.settings_saved.connect(self.save_settings)
+
+        if self.tray is not None:
+            self.tray.open_chat_requested.connect(self.toggle_chat)
+            self.tray.open_pop_requested.connect(self.toggle_pop)
+            self.tray.toggle_dot_requested.connect(self._toggle_dot_from_tray)
+            self.tray.open_settings_requested.connect(self.show_settings)
+            self.tray.emergency_stop_requested.connect(self._on_emergency_stop)
+            self.tray.quit_requested.connect(self.shutdown)
+
+    def start(
+        self,
+        *,
+        initial_mode: str = "chat",
+        show_on_start: bool = True,
+    ) -> list[HotkeyRegistrationResult]:
+        if self.tray is not None:
+            self.tray.show()
+        results = self.register_global_shortcuts()
+        if show_on_start:
+            if initial_mode == "pop":
+                self.show_pop()
+            elif initial_mode == "settings":
+                self.show_settings()
+            elif initial_mode != "tray":
+                self.show_chat()
+
+        conflicts = [res for res in results if not res.registered]
+        if conflicts and self.tray is not None:
+            summary = "; ".join(f"{r.action_id}: {r.error_message}" for r in conflicts)
+            self.tray.notify("Orbit Shortcut Conflict", summary)
+        return results
+
+    def acquire_single_instance(self, command: str = "show_chat") -> bool:
+        return self.single_instance.try_acquire_or_notify(
+            command=command,
+            on_command=self.handle_instance_command,
+        )
+
+    def handle_instance_command(self, command: str) -> None:
+        if command == "show_pop":
+            self.show_pop()
+        elif command == "show_settings":
+            self.show_settings()
+        else:
+            self.show_chat()
+
+    def register_global_shortcuts(self) -> list[HotkeyRegistrationResult]:
+        return [
+            self.hotkey_manager.register_action(
+                "orbit_chat",
+                self.settings.chat_shortcut,
+                self.toggle_chat,
+            ),
+            self.hotkey_manager.register_action(
+                "pop_agent",
+                self.settings.pop_shortcut,
+                self.toggle_pop,
+            ),
+            self.hotkey_manager.register_action(
+                "emergency_stop",
+                self.settings.emergency_stop_shortcut,
+                self._on_emergency_stop,
+            ),
+        ]
+
+    def update_shortcuts(
+        self,
+        chat_sc: str,
+        pop_sc: str,
+        stop_sc: str,
+    ) -> list[HotkeyRegistrationResult]:
+        self.settings.chat_shortcut = chat_sc
+        self.settings.pop_shortcut = pop_sc
+        self.settings.emergency_stop_shortcut = stop_sc
+        results = self.register_global_shortcuts()
+        self.chat_window.update_shortcut_label(chat_sc)
+        self.pop_window.update_shortcut_label(pop_sc)
+        if self.tray is not None:
+            self.tray.update_shortcut_labels(chat_sc, pop_sc)
+        self.save_settings()
+        return results
+
+    def apply_theme(self, mode: ThemeMode) -> None:
+        self.settings.theme = mode
+        self.app.setStyleSheet(build_stylesheet(mode))
+        self.floating_dot.set_accent(get_palette(mode).accent)
+        self.chat_window.refresh_theme()
+
+    def set_floating_dot_visible(self, visible: bool) -> None:
+        self.settings.show_floating_dot = visible
+        self.floating_dot.setVisible(visible)
+        if self.tray is not None:
+            self.tray.set_dot_checked(visible)
+        self.settings_window.floating_dot_cb.blockSignals(True)
+        self.settings_window.floating_dot_cb.setChecked(visible)
+        self.settings_window.floating_dot_cb.blockSignals(False)
+
+    def _toggle_dot_from_tray(self) -> None:
+        self.set_floating_dot_visible(not self.floating_dot.isVisible())
+        self.save_settings()
+
+    def _on_always_on_top_changed(self, enabled: bool) -> None:
+        self.settings.always_on_top = enabled
+        self.chat_window.set_always_on_top(enabled)
+        self.pop_window.set_always_on_top(enabled)
+        self.save_settings()
+
+    def _on_animations_changed(self, enabled: bool) -> None:
+        self.settings.animations_enabled = enabled
+        self.chat_window.set_animations_enabled(enabled)
+        self.pop_window.set_animations_enabled(enabled)
+
+    def _on_model_selected(self, model_name: str) -> None:
+        self.settings.selected_model = model_name
+        self.pop_window.set_model_context(self.settings.selected_provider, model_name)
+        self.save_settings()
+
+    def _on_models_detected(self, models: list[ModelDescriptor]) -> None:
+        self.chat_window.set_available_models(models, selected_model=self.settings.selected_model)
+
+    def _on_ai_settings_changed(self) -> None:
+        self.chat_window.set_available_models(
+            self.settings_window._detected_models,  # noqa: SLF001
+            selected_model=self.settings.selected_model,
+        )
+        self.chat_window.status_label.setText(self.chat_window._default_status_text())  # noqa: SLF001
+        self.pop_window.set_model_context(
+            self.settings.selected_provider, self.settings.selected_model
+        )
+
+    def _on_emergency_stop(self) -> None:
+        self.chat_window.stop_generation()
+        self.pop_window.trigger_emergency_stop()
+
+    def show_chat(self) -> None:
+        self.chat_window.show_floating()
+
+    def toggle_chat(self) -> None:
+        self.chat_window.toggle_floating()
+
+    def show_pop(self) -> None:
+        self.pop_window.show_floating()
+
+    def toggle_pop(self) -> None:
+        self.pop_window.toggle_floating()
+
+    def show_settings(self) -> None:
+        self.settings_window.refresh_privacy_tab()
+        self.settings_window.show()
+        self.settings_window.raise_()
+        self.settings_window.activateWindow()
+
+    def save_settings(self) -> None:
+        if self._shutting_down:
+            return
+        self.settings_store.save(self.settings)
+        # Mirror non-secret model preferences in SQLite preferences table
+        self.context.storage.set_preference(
+            "ai_model_preferences",
+            {
+                "provider_id": self.settings.selected_provider,
+                "model_id": self.settings.selected_model,
+                "temperature": self.settings.temperature,
+                "max_tokens": self.settings.max_tokens,
+                "timeout_seconds": self.settings.request_timeout_seconds,
+                "offline_mode": self.settings.offline_mode,
+            },
+        )
+
+    def shutdown(self) -> None:
+        self._shutting_down = True
+        self.chat_window.stop_generation()
+        self.chat_window.wait_for_idle(1500)
+        self.settings_window.wait_for_probe_idle(1500)
+        self.hotkey_manager.unregister_all()
+        self.app.removeNativeEventFilter(self._native_filter)
+        self.settings_store.save(self.settings)
+        self.context.storage.close()
+        self.chat_window.hide()
+        self.pop_window.hide()
+        self.floating_dot.hide()
+        self.settings_window.hide()
+        if self.tray is not None:
+            self.tray.hide()
+        self.single_instance.release()
+        self.app.quit()

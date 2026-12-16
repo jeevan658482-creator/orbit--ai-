@@ -1,1 +1,2 @@
-# Dependencies will be selected after compatibility testing.
+# Core desktop UI dependency (Phase 2)
+PySide6>=6.12.0

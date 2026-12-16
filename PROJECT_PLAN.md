@@ -1,24 +1,12 @@
 # Orbit roadmap
 
-0.1.0 is the initialization milestone. All product features below are planned.
+`0.1.0` tracks foundational milestones on Windows 10 and 11.
 
-1. Define permission contracts, threat model, audit events and cancellation.
-   Test default denial, Chat isolation, revocation and emergency stop with fake adapters.
-2. Prototype floating PySide6 Orbit Chat and a separate Pop panel. Support two
-   independently configurable global shortcuts, conflict detection and recovery.
-   Test focus, multiple displays and scaling on Windows 10 and 11.
-3. Add LM Studio and Ollama adapters, then opt-in cloud APIs with destination
-   previews. Add optional SQLite personal memory and task history with search,
-   export, retention controls and deletion.
-4. Build Pop planning, action previews and bounded execution. Add installed app
-   discovery and launch, UI Automation, PyAutoGUI and Playwright browser sessions.
-   Verify each step and stop safely on focus changes or failures.
-5. Add individually approved screen, microphone and camera sessions with visible
-   indicators. Integrate Google Workspace and Microsoft Office using scoped access.
-   Test account selection, write confirmation and disconnect.
-6. Add isolated plugins, versioned manifests and reusable multi-step workflows.
-   Check every step and enforce time and action limits.
-7. Build a PyInstaller executable and Inno Setup installer. Test clean install,
-   upgrade and uninstall on both Windows versions. Review signing and checksums.
-8. After explicit release approval, publish orbit-ai on GitHub and launch an
-   HTML, CSS and JavaScript website with verified downloads and privacy guidance.
+1. **[Complete — Phase 1]** Define permission contracts, threat model, redacted audit events, and cancellation. Verify default denial, Chat isolation, revocation, and emergency stop with fake adapters.
+2. **[Complete — Phase 2]** Build Lemon AI-inspired floating PySide6 Orbit Chat, independent Pop Agent panel, optional floating dot, system tray, 8-tab Settings, single-instance lock, and customizable conflict-checked global shortcuts (`Alt+Space`, `Alt+Shift+Space`).
+3. **[Complete — Phase 3]** Implement modular AI provider adapters (LM Studio default at `http://127.0.0.1:1234/v1`, Ollama, Custom OpenAI-compatible, OpenAI, Gemini, Claude, Groq, OpenRouter), Windows Credential Manager BYOK storage, offline mode, async streaming Orbit Chat with Markdown/code rendering, SQLite conversation history, and Pop reasoning/planning foundation interfaces.
+4. **[Planned — Phases 4–5]** Build Pop planning loop, action previews, bounded execution, installed app discovery/launch, Windows UI Automation, PyAutoGUI, and Playwright browser sessions with per-step verification.
+5. **[Planned — Phase 6]** Add individually approved screen, microphone, and camera sessions with visible indicators, plus Google Workspace and Microsoft Office integrations with scoped OAuth.
+6. **[Planned — Phase 7]** Add personal memory, Teach Mode, isolated plugins with versioned manifests, and reusable multi-step workflows.
+7. **[Planned — Phases 8–9]** Performance optimization, security review, PyInstaller executable, Inno Setup installer, and clean install/upgrade/uninstall testing.
+8. **[Planned — Phase 10]** Official public release on GitHub Releases and Cloudflare static website updates with verified downloads.

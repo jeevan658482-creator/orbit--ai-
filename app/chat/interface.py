@@ -1,11 +1,18 @@
-"""Isolated Orbit Chat interface with zero computer-control privileges."""
+"""Isolated Orbit Chat interface supporting streaming AI providers with zero system control."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol, Sequence
+from typing import Iterator, Protocol, Sequence
 
-from app.core.contracts import AssistantMode
+from app.core.contracts import AssistantMode, CancellationToken
+from app.models.contracts import (
+    InferenceMessage,
+    ModelGenerationConfig,
+    ProviderId,
+    StreamChunk,
+)
+from app.models.providers import ProviderRegistry
 from app.security.boundaries import TrustSource, UntrustedContent
 
 
@@ -38,17 +45,51 @@ class ChatProvider(Protocol):
 
 
 class NullChatProvider:
-    """Offline Phase 1 stub provider that performs no network or local model calls."""
+    """Offline stub provider that performs no network or local model calls."""
 
-    provider_name = "none (phase-1 scaffold)"
+    provider_name = "none (offline stub)"
 
     def complete(self, messages: Sequence[ChatMessage]) -> str:
         if not messages:
             raise ValueError("Conversation must contain at least one message.")
         return (
-            "Orbit Chat is in Phase 1 initialization mode. "
-            "Model inference adapters will be enabled in Phase 3."
+            "No live AI provider is active in this stub. "
+            "Configure LM Studio, Ollama, or a cloud provider in Settings -> AI Providers."
         )
+
+
+class RegistryChatProvider:
+    """Bridges ChatService to ProviderRegistry using explicit ModelGenerationConfig."""
+
+    def __init__(
+        self,
+        registry: ProviderRegistry,
+        config_supplier: callable,
+    ) -> None:
+        self._registry = registry
+        self._config_supplier = config_supplier
+
+    @property
+    def provider_name(self) -> str:
+        cfg: ModelGenerationConfig = self._config_supplier()
+        meta = self._registry.get_metadata(cfg.provider_id)
+        return f"{meta.display_name} ({cfg.model or 'no model'})"
+
+    def complete(self, messages: Sequence[ChatMessage]) -> str:
+        cfg: ModelGenerationConfig = self._config_supplier()
+        inf = [InferenceMessage(role=m.role, content=m.content) for m in messages]
+        return self._registry.generate(inf, cfg)
+
+    def stream(
+        self,
+        messages: Sequence[ChatMessage],
+        *,
+        config: ModelGenerationConfig | None = None,
+        cancellation_token: CancellationToken | None = None,
+    ) -> Iterator[StreamChunk]:
+        cfg = config or self._config_supplier()
+        inf = [InferenceMessage(role=m.role, content=m.content) for m in messages]
+        return self._registry.stream(inf, cfg, cancellation_token=cancellation_token)
 
 
 class ChatService:
@@ -58,6 +99,9 @@ class ChatService:
     has_computer_control: bool = False
 
     def __init__(self, provider: ChatProvider) -> None:
+        self._provider = provider
+
+    def set_provider(self, provider: ChatProvider) -> None:
         self._provider = provider
 
     def send_message(self, prompt: str, history: Sequence[ChatMessage] = ()) -> ChatResponse:
@@ -75,3 +119,47 @@ class ChatService:
                 origin=self._provider.provider_name,
             ),
         )
+
+    def stream_conversation(
+        self,
+        messages: Sequence[ChatMessage],
+        *,
+        config: ModelGenerationConfig | None = None,
+        cancellation_token: CancellationToken | None = None,
+    ) -> Iterator[StreamChunk]:
+        """Stream response chunks when provider supports streaming, else yield single chunk."""
+        if not messages:
+            raise ValueError("Conversation must contain at least one message.")
+        if isinstance(self._provider, RegistryChatProvider):
+            yield from self._provider.stream(
+                messages,
+                config=config,
+                cancellation_token=cancellation_token,
+            )
+            return
+
+        if cancellation_token is not None and cancellation_token.is_cancelled:
+            return
+        reply = self._provider.complete(messages)
+        yield StreamChunk(delta_text=reply, done=True, finish_reason="stop")
+
+    @staticmethod
+    def wrap_untrusted_reply(reply: str, origin: str = "ai_provider") -> UntrustedContent:
+        return UntrustedContent(
+            source=TrustSource.MODEL_OUTPUT,
+            content=reply,
+            origin=origin,
+        )
+
+
+def default_generation_config(
+    *,
+    provider_id: ProviderId = ProviderId.LM_STUDIO,
+    model: str = "",
+    endpoint: str = "http://127.0.0.1:1234/v1",
+) -> ModelGenerationConfig:
+    return ModelGenerationConfig(
+        provider_id=provider_id,
+        model=model,
+        endpoint=endpoint,
+    )
