@@ -170,7 +170,7 @@ class OrbitDesktopApp(QObject):
         self.set_floating_dot_visible(self.settings.show_floating_dot)
         if self.tray is not None:
             self.tray.update_shortcut_labels(
-                self.settings.chat_shortcut, self.settings.pop_shortcut
+                self.settings.chat_shortcut, self.settings.pop_shortcut, self.settings.emergency_stop_shortcut
             )
             self.tray.set_dot_checked(self.settings.show_floating_dot)
 
@@ -249,6 +249,7 @@ class OrbitDesktopApp(QObject):
         self.settings_window.models_detected.connect(self._on_models_detected)
         self.settings_window.ai_settings_changed.connect(self._on_ai_settings_changed)
         self.settings_window.settings_saved.connect(self.save_settings)
+        self.settings_window.first_question_requested.connect(self.show_chat)
 
         if self.tray is not None:
             self.tray.open_chat_requested.connect(self.toggle_chat)
@@ -298,7 +299,7 @@ class OrbitDesktopApp(QObject):
             self.show_chat()
 
     def register_global_shortcuts(self) -> list[HotkeyRegistrationResult]:
-        return [
+        results = [
             self.hotkey_manager.register_action(
                 "orbit_chat",
                 self.settings.chat_shortcut,
@@ -316,6 +317,11 @@ class OrbitDesktopApp(QObject):
             ),
         ]
 
+        if self.tray is not None:
+            labels = {result.action_id: result.shortcut if result.registered else "unavailable" for result in results}
+            self.tray.update_shortcut_labels(labels["orbit_chat"], labels["pop_agent"], labels["emergency_stop"])
+        return results
+
     def update_shortcuts(
         self,
         chat_sc: str,
@@ -328,8 +334,6 @@ class OrbitDesktopApp(QObject):
         results = self.register_global_shortcuts()
         self.chat_window.update_shortcut_label(chat_sc)
         self.pop_window.update_shortcut_label(pop_sc)
-        if self.tray is not None:
-            self.tray.update_shortcut_labels(chat_sc, pop_sc)
         self.save_settings()
         return results
 
