@@ -112,22 +112,23 @@ def launch_desktop_app(*, mode: str = "chat", enable_tray: bool = True) -> int:
 
         heading = QLabel("Welcome to Orbit")
         heading.setObjectName("TitleLabel")
-        subtitle = QLabel("No AI model selected yet. Connect a local or BYOK provider to start.")
+        subtitle = QLabel("Choose how Orbit connects to AI. No model is bundled.")
         subtitle.setObjectName("SubtitleLabel")
         subtitle.setWordWrap(True)
 
         body = QLabel(
-            "• Alt+Space opens Orbit Chat for conversation.\n"
-            "• Alt+Shift+Space opens Pop Agent for permissioned tasks.\n"
-            "• Ctrl+Alt+Esc triggers Emergency Stop.\n\n"
-            "Start LM Studio or Ollama locally, or configure a BYOK key in Settings -> AI Providers. "
-            "All sensitive capabilities start denied until you approve them in Settings -> Permissions."
+            f"Chat: {controller.settings.chat_shortcut} · Pop: {controller.settings.pop_shortcut}\n"
+            f"Emergency stop: {controller.settings.emergency_stop_shortcut}\n\n"
+            "Local model: LM Studio or Ollama on your PC.\n"
+            "Cloud model: bring your own API key; usage may cost money.\n\n"
+            "Test connection → Ask your first question. All sensitive capabilities start denied."
         )
         body.setWordWrap(True)
 
         btn_row = QHBoxLayout()
         skip_btn = QPushButton("Continue to Orbit")
-        open_btn = QPushButton("Open Settings")
+        open_btn = QPushButton("Local model")
+        cloud_btn = QPushButton("Cloud model")
         open_btn.setObjectName("PrimaryButton")
 
         def _finish_to_mode() -> None:
@@ -139,18 +140,25 @@ def launch_desktop_app(*, mode: str = "chat", enable_tray: bool = True) -> int:
             else:
                 controller.show_chat()
 
-        def _open_settings() -> None:
+        def _open_settings(provider: str) -> None:
             welcome.accept()
             controller.show_settings()
+            settings = controller.settings_window
+            settings.tabs.setCurrentIndex(2)
+            idx = settings.provider_combo.findData(provider)
+            if idx >= 0:
+                settings.provider_combo.setCurrentIndex(idx)
 
         skip_btn.clicked.connect(_finish_to_mode)
-        open_btn.clicked.connect(_open_settings)
+        open_btn.clicked.connect(lambda: _open_settings("lm_studio"))
+        cloud_btn.clicked.connect(lambda: _open_settings("openai"))
         welcome.rejected.connect(
             lambda: controller.show_pop() if mode == "pop" else controller.show_chat()
         )
         btn_row.addStretch(1)
         btn_row.addWidget(skip_btn)
         btn_row.addWidget(open_btn)
+        btn_row.addWidget(cloud_btn)
 
         card_layout.addWidget(heading)
         card_layout.addWidget(subtitle)
