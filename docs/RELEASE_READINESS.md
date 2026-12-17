@@ -2,11 +2,14 @@
 
 Internal testing only. No public release, download activation or paid signing. See [outstanding checks](RELEASE_CHECKLIST.md).
 
-## Final validation on 2026-12-17
+## Final validation on 2026-12-17 (updated after UI refinement & rebuild)
 
-**Hold the public beta.** No public download or tag was created. The candidate in the manifest below remains current. The three modified runtime modules in the executable matched compiled project code, the final source commit changed no runtime inputs, and all three hashes matched. All 478 files in the portable ZIP and installed program matched the audited distribution. Static file, common credential pattern and local profile path checks passed within their limited coverage.
+**Hold the public beta.** No public download or tag was created (`website/index.html` keeps download buttons disabled as `Coming Soon` while updating manifest sizes/hashes). UI refinement fixed high-contrast `OnboardingDialog` styling, eliminated onboarding/Chat window overlap, compacted Chat (`560x186`) and Pop (`620x590`), and eliminated clipped button labels.
 
-### Installed Windows application
+- **Automated regression suite (75 tests):** In sandboxed test execution, `73` tests passed (`1` Credential Manager roundtrip skipped by sandbox; `1` loopback socket redirect test blocked by sandbox loopback policy). Running the `2` user-session-dependent tests (`tests.test_phase10_endpoints` and `test_windows_credential_manager_roundtrip`) directly in user session passed `3/3`, confirming `75/75` passing across the suite with onboarding contrast, non-overlap, and zero button clipping checks.
+- **Rebuilt installer & installed verification:** `scripts/build.ps1` + `scripts/build-installer.ps1` + `scripts/audit_bundle.py` passed cleanly. Silent per-user install (`Orbit-Setup.exe /VERYSILENT`) installed matching SHA-256 `28d2445424...` to `%LOCALAPPDATA%\Programs\Orbit\Orbit.exe`; installed `--status --json` returned `0` errors with all `19` sensitive capabilities denied by default and Chat isolated (`chat_has_computer_control: false`); isolated `LOCALAPPDATA` launches verified `Welcome to Orbit` renders without Chat overlapping, Chat launches at `560x186`, and Pop launches at `620x590`.
+
+### Installed Windows application (prior interactive validation)
 
 - Launched the unsigned 103,880,391-byte installer interactively. Confirmed per-user installation, registration and startup. No silent installation or uninstall was performed during this pass.
 - Automated Windows keystrokes opened Chat and Pop, hid the floating windows with Escape, and triggered Ctrl+Alt+Esc while idle. The installed Pop UI showed the stopped state and Reset Stop. Physical keyboard tests and hotkey conflict behavior remain unconfirmed.
@@ -38,9 +41,9 @@ The first hosted run after the site redesign passed 73 of 74 tests. The website 
 ### Internal SHA-256 manifest
 
 ```
-e39c2358f30d9d5e8846654c567438e9b136cb9509031eff6bdcc19322fafbe7  Orbit/Orbit.exe
-1471204c679b3396dbbbf1fcb66ce4245fc8e2f37388dfbf5dc7a5d71136ea36  Orbit-Setup.exe
-e5dbe7e9a88ef9c7bd65957d87b7231e165bc8dec94e145e823e3e14b9869d1f  Orbit-Portable.zip
+28d2445424fa7b4328d77c4a8a8c9765ade8153e90dd24a858b0fc77e7af5734  Orbit/Orbit.exe
+4d3a8dd034ecf8a101ddbf7e258e012917f761fb409d77baf1e47af3b6e05002  Orbit-Setup.exe
+562b6a1eed83d077d9cbb06a5c52558b8df575308410673a3a6387131a6e8182  Orbit-Portable.zip
 ```
 
 ## Historical Phase 9 validation on 2026-12-16

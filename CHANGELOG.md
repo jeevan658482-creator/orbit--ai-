@@ -4,7 +4,9 @@
 
 ### Release validation
 
-- Verified the existing unsigned build after interactive installation. No runtime or installer changes.
+- Refined the Lemon AI-inspired floating UI: narrowed compact Chat (`560x186`) and Pop (`620x590`) windows, moved utility controls cleanly off cramped header bars, eliminated button label clipping (`History`, Pop controls), and styled high-contrast dark/light `OnboardingDialog` without overlapping Chat/Pop on launch.
+- Added automated non-clipping and onboarding non-overlap UI regression tests (75 total tests) and rebuilt/verified the Windows installer (`Orbit-Setup.exe`) and installed executable.
+- Verified the existing unsigned build after interactive installation.
 - Wait for Chat and Escape UI state in tests, guarantee shutdown on assertion failure and isolate clipboard writes.
 
 ### Phase 10 — beta preparation

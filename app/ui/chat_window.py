@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
+    QSizePolicy,
     QSplitter,
     QTextBrowser,
     QVBoxLayout,
@@ -70,9 +71,9 @@ class OrbitChatWindow(FloatingPopupBase):
     model_selected = Signal(str)
     pin_toggled = Signal(bool)
 
-    COMPACT_HEIGHT = 205
-    EXPANDED_HEIGHT = 530
-    DEFAULT_WIDTH = 700
+    COMPACT_HEIGHT = 186
+    EXPANDED_HEIGHT = 500
+    DEFAULT_WIDTH = 560
 
     def __init__(
         self,
@@ -120,17 +121,18 @@ class OrbitChatWindow(FloatingPopupBase):
         self._active_config: ModelGenerationConfig | None = None
 
         self.setObjectName("OrbitChatWindow")
-        self.setMinimumSize(520, self.COMPACT_HEIGHT)
+        self.setMinimumSize(500, self.COMPACT_HEIGHT)
         self.resize(self.DEFAULT_WIDTH, self.COMPACT_HEIGHT)
 
-        # Header row
+        # Header row (slim Lemon AI bar: title, shortcut, and 5 non-clipping primary buttons)
         header = QHBoxLayout()
         header.setSpacing(6)
         self.title_label = QLabel("Orbit Chat")
         self.title_label.setObjectName("TitleLabel")
 
-        self.isolation_badge = QLabel("Chat Only · No System Control")
+        self.isolation_badge = QLabel("Chat Only")
         self.isolation_badge.setObjectName("StatusBadgeSafe")
+        self.isolation_badge.setToolTip("Chat Only · No System Control privileges")
 
         self.shortcut_hint = QLabel(settings.chat_shortcut)
         self.shortcut_hint.setObjectName("HintLabel")
@@ -153,7 +155,7 @@ class OrbitChatWindow(FloatingPopupBase):
 
         self.search_btn = QPushButton("Search")
         self.search_btn.setObjectName("ToolIconButton")
-        self.search_btn.setToolTip("Open Orbit Universal Search")
+        self.search_btn.setToolTip("Open Orbit Universal Search (Ctrl+K)")
         self.search_btn.clicked.connect(self.open_universal_search)
 
         self.expand_btn = QPushButton("Expand")
@@ -161,10 +163,11 @@ class OrbitChatWindow(FloatingPopupBase):
         self.expand_btn.setToolTip("Expand or collapse conversation area")
         self.expand_btn.clicked.connect(self.toggle_expanded)
 
-        self.pin_btn = QPushButton("Pinned" if settings.always_on_top else "Pin")
+        self.pin_btn = QPushButton("Pin")
         self.pin_btn.setObjectName("ToolIconButton")
         self.pin_btn.setCheckable(True)
         self.pin_btn.setChecked(settings.always_on_top)
+        self.pin_btn.setToolTip("Pinned on top" if settings.always_on_top else "Always on top")
         self.pin_btn.toggled.connect(self._on_pin_toggled)
 
         self.pop_switch_btn = QPushButton("Pop")
@@ -176,21 +179,29 @@ class OrbitChatWindow(FloatingPopupBase):
         self.settings_btn.setObjectName("ToolIconButton")
         self.settings_btn.clicked.connect(self.open_settings_requested.emit)
 
-        self.hide_btn = QPushButton("Esc")
+        self.hide_btn = QPushButton("Hide")
         self.hide_btn.setObjectName("ToolIconButton")
         self.hide_btn.setToolTip("Hide Orbit Chat (Escape)")
         self.hide_btn.clicked.connect(self.hide_floating)
 
+        for btn in (
+            self.history_btn,
+            self.new_chat_btn,
+            self.temp_chat_btn,
+            self.search_btn,
+            self.expand_btn,
+            self.pin_btn,
+            self.pop_switch_btn,
+            self.settings_btn,
+            self.hide_btn,
+        ):
+            btn.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+
         header.addWidget(self.title_label)
-        header.addWidget(self.isolation_badge)
         header.addWidget(self.shortcut_hint)
         header.addStretch(1)
         header.addWidget(self.history_btn)
-        header.addWidget(self.new_chat_btn)
-        header.addWidget(self.temp_chat_btn)
-        header.addWidget(self.search_btn)
         header.addWidget(self.expand_btn)
-        header.addWidget(self.pin_btn)
         header.addWidget(self.pop_switch_btn)
         header.addWidget(self.settings_btn)
         header.addWidget(self.hide_btn)
@@ -237,21 +248,24 @@ class OrbitChatWindow(FloatingPopupBase):
         self.body_splitter.setStretchFactor(1, 1)
         self.card_layout.addWidget(self.body_splitter, 1)
 
-        # Action toolbar above composer (shown when expanded)
-        self.chat_actions_bar = QHBoxLayout()
+        # Action toolbar above composer (shown only when expanded or active)
+        self.actions_bar_widget = QWidget()
+        self.chat_actions_bar = QHBoxLayout(self.actions_bar_widget)
+        self.chat_actions_bar.setContentsMargins(0, 0, 0, 0)
         self.chat_actions_bar.setSpacing(6)
-        self.copy_btn = QPushButton("Copy Reply")
+        self.copy_btn = QPushButton("Copy")
         self.copy_btn.setObjectName("ToolIconButton")
         self.copy_btn.setToolTip("Copy last Orbit response (Ctrl+Shift+C)")
         self.copy_btn.clicked.connect(self.copy_last_response)
 
-        self.regen_btn = QPushButton("Regenerate")
+        self.regen_btn = QPushButton("Retry")
         self.regen_btn.setObjectName("ToolIconButton")
         self.regen_btn.setToolTip("Regenerate last response (Ctrl+R)")
         self.regen_btn.clicked.connect(self.regenerate_last_response)
 
-        self.clear_chat_btn = QPushButton("Clear Chat")
+        self.clear_chat_btn = QPushButton("Clear")
         self.clear_chat_btn.setObjectName("ToolIconButton")
+        self.clear_chat_btn.setToolTip("Clear current conversation")
         self.clear_chat_btn.clicked.connect(self.clear_current_chat)
 
         self.speak_btn = QPushButton("Speak")
@@ -259,23 +273,23 @@ class OrbitChatWindow(FloatingPopupBase):
         self.speak_btn.setToolTip("Read the last Orbit response aloud using offline Windows TTS")
         self.speak_btn.clicked.connect(self.speak_last_response)
 
-        self.stop_voice_btn = QPushButton("Stop Voice")
+        self.stop_voice_btn = QPushButton("Mute")
         self.stop_voice_btn.setObjectName("ToolIconButton")
         self.stop_voice_btn.setToolTip("Stop active TTS playback")
         self.stop_voice_btn.clicked.connect(self.stop_voice_output)
 
-        self.mic_indicator = QLabel("Mic: Recording")
+        self.mic_indicator = QLabel("Mic: Live")
         self.mic_indicator.setObjectName("StatusBadgeDanger")
         self.mic_indicator.setVisible(False)
 
         self.mic_level_bar = QProgressBar()
         self.mic_level_bar.setRange(0, 100)
-        self.mic_level_bar.setFixedWidth(70)
+        self.mic_level_bar.setFixedWidth(64)
         self.mic_level_bar.setVisible(False)
 
         self.loading_bar = QProgressBar()
         self.loading_bar.setRange(0, 0)
-        self.loading_bar.setFixedWidth(96)
+        self.loading_bar.setFixedWidth(84)
         self.loading_bar.setVisible(False)
 
         self.stop_btn = QPushButton("Stop")
@@ -293,7 +307,8 @@ class OrbitChatWindow(FloatingPopupBase):
         self.chat_actions_bar.addWidget(self.mic_level_bar)
         self.chat_actions_bar.addWidget(self.loading_bar)
         self.chat_actions_bar.addWidget(self.stop_btn)
-        self.card_layout.addLayout(self.chat_actions_bar)
+        self.actions_bar_widget.setVisible(False)
+        self.card_layout.addWidget(self.actions_bar_widget)
 
         # Composer container
         composer = QFrame()
@@ -320,7 +335,7 @@ class OrbitChatWindow(FloatingPopupBase):
         self.attach_btn.setToolTip("Queue local file reference (attachment parsing arrives in Phase 4/6)")
         self.attach_btn.clicked.connect(self.handle_attach_clicked)
 
-        self.mic_btn = QPushButton("Mic (Off)")
+        self.mic_btn = QPushButton("Mic")
         self.mic_btn.setObjectName("ToolIconButton")
         self.mic_btn.setToolTip("Push-to-talk voice input (requires Microphone permission)")
         self.mic_btn.clicked.connect(self.handle_mic_clicked)
@@ -328,7 +343,7 @@ class OrbitChatWindow(FloatingPopupBase):
             self._mic_service.register_indicator_listener(self._on_mic_indicator_changed)
         self.refresh_sensor_states()
 
-        self.screen_btn = QPushButton("Screen (Off)")
+        self.screen_btn = QPushButton("Screen")
         self.screen_btn.setObjectName("ToolIconButton")
         self.screen_btn.setToolTip("Screen context denied by default (Phases 4/6)")
         self.screen_btn.clicked.connect(self.handle_screen_clicked)
@@ -336,7 +351,7 @@ class OrbitChatWindow(FloatingPopupBase):
         self.model_combo = QComboBox()
         self.model_combo.setEditable(True)
         self.model_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
-        self.model_combo.lineEdit().setPlaceholderText("Model ID (or Detect in Settings)")
+        self.model_combo.lineEdit().setPlaceholderText("Model ID (Settings)")
         self.set_available_models([], selected_model=settings.selected_model)
         self.model_combo.currentTextChanged.connect(self._on_model_combo_changed)
 
@@ -352,10 +367,16 @@ class OrbitChatWindow(FloatingPopupBase):
         composer_layout.addLayout(controls)
         self.card_layout.addWidget(composer)
 
-        # Bottom status & resize grip
+        # Bottom utility strip, status & resize grip
         footer = QHBoxLayout()
+        footer.setSpacing(5)
         self.status_label = QLabel(self._default_status_text())
         self.status_label.setObjectName("HintLabel")
+        footer.addWidget(self.isolation_badge)
+        footer.addWidget(self.new_chat_btn)
+        footer.addWidget(self.temp_chat_btn)
+        footer.addWidget(self.search_btn)
+        footer.addWidget(self.pin_btn)
         footer.addWidget(self.status_label, 1)
         footer.addWidget(
             self.add_resize_grip(), 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom
@@ -435,7 +456,8 @@ class OrbitChatWindow(FloatingPopupBase):
     def set_expanded(self, expanded: bool) -> None:
         self._expanded = expanded
         self.body_splitter.setVisible(expanded)
-        self.expand_btn.setText("Collapse" if expanded else "Expand")
+        self.actions_bar_widget.setVisible(expanded)
+        self.expand_btn.setText("Compact" if expanded else "Expand")
         target_height = self.EXPANDED_HEIGHT if expanded else self.COMPACT_HEIGHT
         self.resize(self.width(), target_height)
 
@@ -450,7 +472,8 @@ class OrbitChatWindow(FloatingPopupBase):
             self.refresh_history_list()
 
     def _on_pin_toggled(self, checked: bool) -> None:
-        self.pin_btn.setText("Pinned" if checked else "Pin")
+        self.pin_btn.setText("Pin")
+        self.pin_btn.setToolTip("Pinned on top" if checked else "Always on top")
         self.set_always_on_top(checked)
         self.pin_toggled.emit(checked)
 
@@ -777,15 +800,19 @@ class OrbitChatWindow(FloatingPopupBase):
     def refresh_sensor_states(self) -> None:
         if self._mic_service is not None and self._mic_service.is_recording:
             self.mic_btn.setText("Stop Mic")
+            self.actions_bar_widget.setVisible(True)
             self.mic_indicator.setVisible(True)
             self.mic_level_bar.setVisible(True)
             return
         self.mic_indicator.setVisible(False)
         self.mic_level_bar.setVisible(False)
+        self.actions_bar_widget.setVisible(self._expanded)
         if self._policy is not None and self._policy.get_level(Capability.MICROPHONE) != PermissionLevel.DENIED:
-            self.mic_btn.setText("Mic (Ready)")
+            self.mic_btn.setText("Mic")
+            self.mic_btn.setToolTip("Push-to-talk voice input (Ready)")
         else:
-            self.mic_btn.setText("Mic (Off)")
+            self.mic_btn.setText("Mic")
+            self.mic_btn.setToolTip("Push-to-talk voice input (Denied by default)")
 
     def _on_mic_indicator_changed(self, active: bool, rms: float) -> None:
         self.mic_indicator.setVisible(active)

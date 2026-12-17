@@ -12,9 +12,11 @@ from typing import Iterator, Mapping
 
 os.environ.setdefault("QT_QPA_PLATFORM", "windows")
 
-from PySide6.QtCore import QPoint, Qt
+from unittest.mock import patch
+
+from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QPushButton
 
 from app.core.bootstrap import create_application_context
 from app.core.contracts import AssistantMode, CancellationToken, Capability
@@ -270,7 +272,43 @@ class Phase8SecurityPerformanceUITests(unittest.TestCase):
             try:
                 ctrl.start(initial_mode="chat", show_on_start=True)
                 self.assertEqual(ctrl.chat_window.height(), ctrl.chat_window.COMPACT_HEIGHT)
+                self.assertEqual(ctrl.chat_window.width(), 560)
+                self.assertEqual(ctrl.pop_window.width(), 620)
+                self.assertFalse(ctrl.chat_window.actions_bar_widget.isVisible())
                 self.assertEqual(ctrl.settings_window.tabs.count(), 8)
+
+                # Verify zero clipped header/action buttons in Chat and Pop windows
+                ctrl.chat_window.show_floating()
+                ctrl.pop_window.show_floating()
+                QTest.qWait(40)
+                for btn in (
+                    ctrl.chat_window.history_btn,
+                    ctrl.chat_window.new_chat_btn,
+                    ctrl.chat_window.temp_chat_btn,
+                    ctrl.chat_window.search_btn,
+                    ctrl.chat_window.expand_btn,
+                    ctrl.chat_window.pin_btn,
+                    ctrl.chat_window.pop_switch_btn,
+                    ctrl.chat_window.settings_btn,
+                    ctrl.chat_window.hide_btn,
+                    ctrl.chat_window.send_btn,
+                    ctrl.pop_window.pin_btn,
+                    ctrl.pop_window.chat_switch_btn,
+                    ctrl.pop_window.settings_btn,
+                    ctrl.pop_window.hide_btn,
+                    ctrl.pop_window.plan_btn,
+                    ctrl.pop_window.voice_btn,
+                    ctrl.pop_window.start_btn,
+                    ctrl.pop_window.pause_btn,
+                    ctrl.pop_window.resume_btn,
+                    ctrl.pop_window.stop_btn,
+                    ctrl.pop_window.emergency_btn,
+                ):
+                    self.assertGreaterEqual(
+                        btn.width(),
+                        btn.sizeHint().width(),
+                        f"Button '{btn.text()}' clipped: width={btn.width()} < sizeHint={btn.sizeHint().width()}",
+                    )
 
                 # Theme switching syncs FloatingDotWidget palette and Emergency Stop status mode
                 ctrl.apply_theme(ThemeMode.LIGHT)
@@ -310,6 +348,70 @@ class Phase8SecurityPerformanceUITests(unittest.TestCase):
             finally:
                 ctrl.shutdown()
                 self.assertFalse(ctrl._scheduler_timer.isActive())  # noqa: SLF001
+
+    def test_onboarding_stylesheet_contrast_and_non_overlap(self) -> None:
+        from app.ui.themes import build_stylesheet, get_palette
+        import main as orbit_main
+
+        dark_qss = build_stylesheet(ThemeMode.DARK)
+        light_qss = build_stylesheet(ThemeMode.LIGHT)
+        self.assertIn("QDialog#OnboardingDialog", dark_qss)
+        self.assertIn(get_palette(ThemeMode.DARK).text_primary, dark_qss)
+        self.assertIn("QDialog#OnboardingDialog", light_qss)
+        self.assertIn(get_palette(ThemeMode.LIGHT).text_primary, light_qss)
+
+        app = QApplication.instance() or QApplication([])
+        observed: dict[str, object] = {}
+
+        def _inspect_onboarding() -> None:
+            for widget in app.topLevelWidgets():
+                if widget.windowTitle() == "Welcome to Orbit" and widget.isVisible():
+                    observed["dialog_visible"] = True
+                    observed["object_name"] = widget.objectName()
+                    observed["chat_or_pop_visible_during_onboarding"] = any(
+                        w is not widget
+                        and w.isVisible()
+                        and w.windowTitle() in ("Orbit Chat", "Pop Agent")
+                        for w in app.topLevelWidgets()
+                    )
+                    buttons = widget.findChildren(QPushButton)
+                    observed["button_clip_failures"] = [
+                        b.text()
+                        for b in buttons
+                        if b.width() < b.sizeHint().width()
+                    ]
+                    widget.accept()
+                    return
+            if not observed.get("dialog_visible"):
+                QTimer.singleShot(30, _inspect_onboarding)
+
+        created_controllers: list[OrbitDesktopApp] = []
+        orig_controller_cls = OrbitDesktopApp
+
+        def _capture_controller(*args: object, **kwargs: object) -> OrbitDesktopApp:
+            ctrl = orig_controller_cls(*args, **kwargs)  # type: ignore[arg-type]
+            created_controllers.append(ctrl)
+            return ctrl
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with (
+                patch.dict(os.environ, {"LOCALAPPDATA": tmp}),
+                patch("app.core.bootstrap.create_default_credential_store", return_value=InMemoryCredentialStore()),
+                patch("app.ui.controller.OrbitDesktopApp", side_effect=_capture_controller),
+                patch.object(app, "exec", return_value=0),
+            ):
+                try:
+                    QTimer.singleShot(30, _inspect_onboarding)
+                    exit_code = orbit_main.launch_desktop_app(mode="chat", enable_tray=False)
+                finally:
+                    for ctrl in created_controllers:
+                        ctrl.shutdown()
+
+        self.assertEqual(exit_code, 0)
+        self.assertTrue(observed.get("dialog_visible"))
+        self.assertEqual(observed.get("object_name"), "OnboardingDialog")
+        self.assertFalse(observed.get("chat_or_pop_visible_during_onboarding"))
+        self.assertEqual(observed.get("button_clip_failures"), [])
 
 
 if __name__ == "__main__":

@@ -85,8 +85,20 @@ def build_stylesheet(mode: ThemeMode) -> str:
         border-radius: 18px;
     }}
 
-    QDialog#SettingsDialog {{
+    QDialog, QMessageBox {{
         background-color: {p.bg_window};
+        color: {p.text_primary};
+    }}
+
+    QMessageBox QLabel {{
+        color: {p.text_primary};
+        background-color: transparent;
+        font-size: 13px;
+    }}
+
+    QDialog#SettingsDialog, QDialog#OnboardingDialog {{
+        background-color: {p.bg_window};
+        color: {p.text_primary};
     }}
 
     QLabel#TitleLabel {{
@@ -175,7 +187,8 @@ def build_stylesheet(mode: ThemeMode) -> str:
         color: {p.text_primary};
         border: 1px solid {p.border};
         border-radius: 10px;
-        padding: 6px 12px;
+        padding: 5px 12px;
+        min-height: 22px;
         font-weight: 500;
     }}
 
@@ -208,9 +221,11 @@ def build_stylesheet(mode: ThemeMode) -> str:
 
     QPushButton#ToolIconButton {{
         background-color: {p.bg_elevated};
+        color: {p.text_primary};
         border: 1px solid {p.border};
         border-radius: 8px;
-        padding: 3px 8px;
+        padding: 4px 8px;
+        min-height: 20px;
         font-size: 12px;
     }}
 

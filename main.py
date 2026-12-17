@@ -90,27 +90,77 @@ def launch_desktop_app(*, mode: str = "chat", enable_tray: bool = True) -> int:
     if not controller.acquire_single_instance(command_map.get(mode, "show_chat")):
         return 0
 
-    controller.start(initial_mode=mode, show_on_start=(mode != "tray"))
-    if mode != "tray" and not controller.settings.selected_model:
-        from PySide6.QtWidgets import QMessageBox
+    needs_onboarding = mode != "tray" and not controller.settings.selected_model
+    controller.start(initial_mode=mode, show_on_start=(mode != "tray" and not needs_onboarding))
+    if needs_onboarding:
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
-        welcome = QMessageBox()
+        welcome = QDialog()
+        welcome.setObjectName("OnboardingDialog")
         welcome.setWindowTitle("Welcome to Orbit")
-        welcome.setText("No AI model selected. Open Settings to connect one.")
-        welcome.setInformativeText(
-            "Alt+Space opens Chat for conversation. Alt+Shift+Space opens Pop for tasks. "
-            "Ctrl+Alt+Esc stops Pop. Customize shortcuts in Settings if they conflict.\n\n"
-            "Start a local model in LM Studio or Ollama and select its server in AI settings. "
-            "For cloud AI, choose a provider and save your own key in Credential Manager "
-            "through Settings. Cloud requests leave your PC and may incur charges. "
-            "Detect models and select one.\n\n"
-            "Review Permissions before allowing actions. Sensitive access starts denied. "
-            "Use Temp for unsaved chats and manage personal memory in Settings."
+        welcome.setMinimumWidth(460)
+        welcome.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
+
+        outer = QVBoxLayout(welcome)
+        outer.setContentsMargins(16, 16, 16, 16)
+        card = QFrame()
+        card.setObjectName("PanelBox")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(16, 14, 16, 14)
+        card_layout.setSpacing(10)
+
+        heading = QLabel("Welcome to Orbit")
+        heading.setObjectName("TitleLabel")
+        subtitle = QLabel("No AI model selected yet. Connect a local or BYOK provider to start.")
+        subtitle.setObjectName("SubtitleLabel")
+        subtitle.setWordWrap(True)
+
+        body = QLabel(
+            "• Alt+Space opens Orbit Chat for conversation.\n"
+            "• Alt+Shift+Space opens Pop Agent for permissioned tasks.\n"
+            "• Ctrl+Alt+Esc triggers Emergency Stop.\n\n"
+            "Start LM Studio or Ollama locally, or configure a BYOK key in Settings -> AI Providers. "
+            "All sensitive capabilities start denied until you approve them in Settings -> Permissions."
         )
-        welcome.setStandardButtons(QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel)
-        welcome.button(QMessageBox.StandardButton.Ok).setText("Open Settings")
-        welcome.accepted.connect(controller.show_settings)
+        body.setWordWrap(True)
+
+        btn_row = QHBoxLayout()
+        skip_btn = QPushButton("Continue to Orbit")
+        open_btn = QPushButton("Open Settings")
+        open_btn.setObjectName("PrimaryButton")
+
+        def _finish_to_mode() -> None:
+            welcome.accept()
+            if mode == "pop":
+                controller.show_pop()
+            elif mode == "settings":
+                controller.show_settings()
+            else:
+                controller.show_chat()
+
+        def _open_settings() -> None:
+            welcome.accept()
+            controller.show_settings()
+
+        skip_btn.clicked.connect(_finish_to_mode)
+        open_btn.clicked.connect(_open_settings)
+        welcome.rejected.connect(
+            lambda: controller.show_pop() if mode == "pop" else controller.show_chat()
+        )
+        btn_row.addStretch(1)
+        btn_row.addWidget(skip_btn)
+        btn_row.addWidget(open_btn)
+
+        card_layout.addWidget(heading)
+        card_layout.addWidget(subtitle)
+        card_layout.addWidget(body)
+        card_layout.addLayout(btn_row)
+        outer.addWidget(card)
+        controller._onboarding_dialog = welcome  # noqa: SLF001
         welcome.show()
+        welcome.raise_()
+        welcome.activateWindow()
     qt_app.aboutToQuit.connect(controller.hotkey_manager.unregister_all)
     qt_app.aboutToQuit.connect(controller.single_instance.release)
     qt_app.aboutToQuit.connect(controller.context.storage.close)

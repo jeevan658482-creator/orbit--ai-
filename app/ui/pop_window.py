@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QProgressBar,
     QPushButton,
+    QSizePolicy,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -246,8 +247,8 @@ class PopAgentWindow(FloatingPopupBase):
     activity_changed = Signal(bool)
     emergency_stop_reset = Signal()
 
-    DEFAULT_WIDTH = 760
-    DEFAULT_HEIGHT = 650
+    DEFAULT_WIDTH = 620
+    DEFAULT_HEIGHT = 590
 
     def __init__(
         self,
@@ -323,10 +324,10 @@ class PopAgentWindow(FloatingPopupBase):
         self._elapsed_timer.timeout.connect(self._update_elapsed_label)
 
         self.setObjectName("PopAgentWindow")
-        self.setMinimumSize(600, 510)
+        self.setMinimumSize(540, 480)
         self.resize(self.DEFAULT_WIDTH, self.DEFAULT_HEIGHT)
 
-        # Header
+        # Header Row 1 (Controls) + Row 2 (Compact telemetry indicators)
         header = QHBoxLayout()
         header.setSpacing(6)
         self.title_label = QLabel("Pop Agent")
@@ -356,7 +357,7 @@ class PopAgentWindow(FloatingPopupBase):
         self.mode_badge = QLabel("Ready")
         self.mode_badge.setObjectName("StatusBadgeSafe")
 
-        self.screen_indicator = QLabel("Screen: Inactive")
+        self.screen_indicator = QLabel("Screen: Off")
         self.screen_indicator.setObjectName("StatusBadgeSafe")
 
         self.camera_indicator = QLabel("Cam: Off")
@@ -371,10 +372,11 @@ class PopAgentWindow(FloatingPopupBase):
         self.shortcut_hint = QLabel(shortcut_label)
         self.shortcut_hint.setObjectName("HintLabel")
 
-        self.pin_btn = QPushButton("Pinned" if always_on_top else "Pin")
+        self.pin_btn = QPushButton("Pin")
         self.pin_btn.setObjectName("ToolIconButton")
         self.pin_btn.setCheckable(True)
         self.pin_btn.setChecked(always_on_top)
+        self.pin_btn.setToolTip("Always on top")
         self.pin_btn.toggled.connect(self._on_pin_toggled)
 
         self.chat_switch_btn = QPushButton("Chat")
@@ -385,26 +387,35 @@ class PopAgentWindow(FloatingPopupBase):
         self.settings_btn.setObjectName("ToolIconButton")
         self.settings_btn.clicked.connect(self.open_settings_requested.emit)
 
-        self.hide_btn = QPushButton("Esc")
+        self.hide_btn = QPushButton("Hide")
         self.hide_btn.setObjectName("ToolIconButton")
+        self.hide_btn.setToolTip("Hide Pop Agent (Escape)")
         self.hide_btn.clicked.connect(self.hide_floating)
+
+        for b in (self.pin_btn, self.chat_switch_btn, self.settings_btn, self.hide_btn):
+            b.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
 
         header.addWidget(self.title_label)
         header.addWidget(self.autonomy_combo)
         header.addWidget(self.profile_combo)
-        header.addWidget(self.model_badge)
-        header.addWidget(self.mode_badge)
-        header.addWidget(self.screen_indicator)
-        header.addWidget(self.camera_indicator)
-        header.addWidget(self.mic_indicator)
-        header.addWidget(self.teach_indicator)
-        header.addWidget(self.shortcut_hint)
         header.addStretch(1)
         header.addWidget(self.pin_btn)
         header.addWidget(self.chat_switch_btn)
         header.addWidget(self.settings_btn)
         header.addWidget(self.hide_btn)
         self.card_layout.addLayout(header)
+
+        telemetry_row = QHBoxLayout()
+        telemetry_row.setSpacing(6)
+        telemetry_row.addWidget(self.model_badge)
+        telemetry_row.addWidget(self.mode_badge)
+        telemetry_row.addWidget(self.screen_indicator)
+        telemetry_row.addWidget(self.camera_indicator)
+        telemetry_row.addWidget(self.mic_indicator)
+        telemetry_row.addWidget(self.teach_indicator)
+        telemetry_row.addStretch(1)
+        telemetry_row.addWidget(self.shortcut_hint)
+        self.card_layout.addLayout(telemetry_row)
 
         # Task instruction composer
         task_box = QFrame()
