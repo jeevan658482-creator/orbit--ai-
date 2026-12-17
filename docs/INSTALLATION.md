@@ -6,7 +6,12 @@ Exit any running copy from the tray. Run Setup, review the license and select a 
 
 Alt+Space opens Chat. Alt+Shift+Space opens Pop. Ctrl+Alt+Esc triggers emergency stop. Review shortcut conflicts and customize them in Settings. Keep Permissions denied until needed. Use Temp to avoid saving a chat and review Memory before enabling it.
 
-In AI Providers, start an existing LM Studio or Ollama model server, check its localhost endpoint and select Detect Models or type its model ID. Offline Mode restricts requests to local providers. For OpenAI, Gemini, Claude, Groq, OpenRouter or a trusted compatible API, verify the endpoint, use Save Key, select the model and Test Connection. Cloud providers receive requests and may charge you. Never put keys in URLs. No subscription is included.
+## Choose your model
+
+- **Local model:** Start LM Studio or Ollama, check the localhost endpoint and select Detect Models or type the model ID. Offline Mode restricts requests to local providers.
+- **Cloud model:** No LM Studio needed. Choose OpenAI, Gemini, Claude, Groq, OpenRouter or a trusted compatible API. Verify the endpoint, save your own API key and select a model. Cloud providers receive requests and usage may cost money. Never put keys in URLs. No subscription is included.
+
+Select **Test Connection**, then open Orbit Chat using the configured shortcut displayed in the tray and ask your first question. Microphone and camera capture are unavailable in the packaged preview. Public installer downloads remain closed.
 
 ## Endpoint and upgrade checks
 
