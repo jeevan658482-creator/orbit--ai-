@@ -397,6 +397,7 @@ class SettingsWindow(QDialog):
             self.footer_status.setText(f"Credential store error: {exc}")
             return
         self.api_key_edit.clear()
+        self.first_question_btn.setEnabled(False)
         self._refresh_key_status()
         self.footer_status.setText(f"Saved API key for {pid.value} in Windows Credential Manager.")
 
@@ -428,6 +429,8 @@ class SettingsWindow(QDialog):
         self._set_connection_badge("Testing connection…", ok=None)
         self.detect_models_btn.setEnabled(False)
         self.test_conn_btn.setEnabled(False)
+        for control in (self.provider_combo, self.endpoint_edit, self.default_model_combo, self.offline_mode_cb, self.save_key_btn, self.delete_key_btn):
+            control.setEnabled(False)
 
         thread = QThread(self)
         worker = ProviderProbeWorker(registry=self._registry, config=cfg)
@@ -448,6 +451,8 @@ class SettingsWindow(QDialog):
         self._probe_worker = None
         self.detect_models_btn.setEnabled(True)
         self.test_conn_btn.setEnabled(True)
+        for control in (self.provider_combo, self.endpoint_edit, self.default_model_combo, self.offline_mode_cb, self.save_key_btn, self.delete_key_btn):
+            control.setEnabled(True)
 
     @Slot(object)
     def _on_probe_completed(self, result_obj: object) -> None:
