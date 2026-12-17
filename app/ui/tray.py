@@ -79,9 +79,10 @@ class SystemTrayManager(QObject):
         self.act_dot.setChecked(visible)
         self.act_dot.blockSignals(False)
 
-    def update_shortcut_labels(self, chat_shortcut: str, pop_shortcut: str) -> None:
+    def update_shortcut_labels(self, chat_shortcut: str, pop_shortcut: str, stop_shortcut: str = "Ctrl+Alt+Esc") -> None:
         self.act_chat.setText(f"Open Orbit Chat ({chat_shortcut})")
         self.act_pop.setText(f"Open Pop Agent ({pop_shortcut})")
+        self.act_stop.setText(f"Emergency Stop ({stop_shortcut})")
 
     def notify(self, title: str, message: str) -> None:
         if self._available and self._tray.isVisible():
