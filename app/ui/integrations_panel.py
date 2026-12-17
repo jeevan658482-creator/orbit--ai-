@@ -33,7 +33,7 @@ from app.integrations.microsoft_office import detect_microsoft_office
 from app.permissions.manager import PermissionPolicy
 from app.permissions.models import PermissionLevel
 from app.security.boundaries import SecurityBoundaryError
-from app.sensors.audio import MicrophoneService
+from app.sensors.audio import MicrophoneService, is_packaged_sensor_disabled
 from app.sensors.camera import CameraService
 from app.sensors.speech import SpeechRecognizerService, STTBackendMode
 from app.sensors.tts import TextToSpeechService
@@ -377,7 +377,12 @@ class IntegrationsDashboardWidget(QWidget):
                 if idx >= 0:
                     self.mic_combo.setCurrentIndex(idx)
             else:
-                self.mic_combo.addItem("No microphone detected", "")
+                msg = (
+                    "Disabled in v0.1.0-beta (hardware unverified)"
+                    if is_packaged_sensor_disabled()
+                    else "No microphone detected"
+                )
+                self.mic_combo.addItem(msg, "")
         self.mic_combo.blockSignals(False)
 
         self.tts_voice_combo.blockSignals(True)
@@ -391,7 +396,9 @@ class IntegrationsDashboardWidget(QWidget):
         self.tts_voice_combo.blockSignals(False)
 
         lvl = self._policy.get_level(Capability.MICROPHONE)
-        if lvl == PermissionLevel.DENIED and not (self._mic and self._mic.is_recording):
+        if is_packaged_sensor_disabled():
+            self.mic_indicator_label.setText("Mic Indicator: Disabled in v0.1.0-beta (hardware unverified)")
+        elif lvl == PermissionLevel.DENIED and not (self._mic and self._mic.is_recording):
             self.mic_indicator_label.setText("Mic Indicator: Inactive (Permission denied by default)")
 
     def _save_voice_prefs(self) -> None:
@@ -431,7 +438,7 @@ class IntegrationsDashboardWidget(QWidget):
             )
             self.mic_test_btn.setText("Stop Mic Test")
             self.status_message.emit("Microphone recording active (visible indicator on).")
-        except SecurityBoundaryError as exc:
+        except Exception as exc:
             self.status_message.emit(str(exc))
 
     def _on_mic_indicator_changed(self, active: bool, rms: float) -> None:
@@ -498,7 +505,12 @@ class IntegrationsDashboardWidget(QWidget):
             for d in devs:
                 self.camera_combo.addItem(d.description, d.device_id)
             if not devs:
-                self.camera_combo.addItem("No camera detected", "")
+                msg = (
+                    "Disabled in v0.1.0-beta (hardware unverified)"
+                    if is_packaged_sensor_disabled()
+                    else "No camera detected"
+                )
+                self.camera_combo.addItem(msg, "")
             else:
                 idx = self.camera_combo.findData(self._settings.camera_device_id)
                 if idx >= 0:

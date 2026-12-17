@@ -383,6 +383,21 @@ class Phase6VoiceCameraIntegrationsTests(unittest.TestCase):
         real_cams = QtCameraBackend().list_cameras()
         self.assertIsInstance(real_cams, list)
 
+        # Verify packaged frozen beta disables unverified hardware mic/camera enumeration and capture cleanly
+        from unittest.mock import patch
+        from app.sensors.audio import is_packaged_sensor_disabled
+
+        with patch("app.sensors.audio.sys.frozen", True, create=True), patch.dict(
+            os.environ, {"ORBIT_ENABLE_EXPERIMENTAL_SENSORS": ""}
+        ):
+            self.assertTrue(is_packaged_sensor_disabled())
+            self.assertEqual(QtMicrophoneBackend().list_devices(), [])
+            self.assertEqual(QtCameraBackend().list_cameras(), [])
+            with self.assertRaises(MicrophoneError):
+                QtMicrophoneBackend().start_capture(None)
+            with self.assertRaises(CameraError):
+                QtCameraBackend().start(None)
+
         with tempfile.TemporaryDirectory() as tmp:
             cam_backend = _FakeCameraBackend()
             ctx = create_application_context(

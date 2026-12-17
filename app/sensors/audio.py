@@ -5,10 +5,19 @@ from __future__ import annotations
 import array
 import io
 import math
+import os
+import sys
 import wave
 from dataclasses import dataclass
 from threading import Lock
 from typing import Callable, Protocol
+
+
+def is_packaged_sensor_disabled() -> bool:
+    """Disable unverified physical audio/video hardware capture in packaged beta builds."""
+    return bool(getattr(sys, "frozen", False)) and (
+        os.environ.get("ORBIT_ENABLE_EXPERIMENTAL_SENSORS") != "1"
+    )
 
 from app.core.contracts import AssistantMode, CancellationToken, Capability
 from app.core.lifecycle import EmergencyStopController
@@ -89,8 +98,14 @@ class QtMicrophoneBackend:
         self._on_level: Callable[[float], None] | None = None
 
     def list_devices(self) -> list[AudioDeviceInfo]:
+        if is_packaged_sensor_disabled():
+            return []
+        os.environ.setdefault("QT_MEDIA_BACKEND", "windows")
+        from PySide6.QtCore import QCoreApplication
         from PySide6.QtMultimedia import QMediaDevices
 
+        if QCoreApplication.instance() is None:
+            return []
         default_dev = QMediaDevices.defaultAudioInput()
         default_id = bytes(default_dev.id()).decode("utf-8", errors="ignore")
         devices: list[AudioDeviceInfo] = []
@@ -116,7 +131,16 @@ class QtMicrophoneBackend:
         sample_rate: int = 16000,
         on_level: Callable[[float], None] | None = None,
     ) -> None:
+        if is_packaged_sensor_disabled():
+            raise MicrophoneError(
+                "Physical microphone capture is disabled in Orbit v0.1.0-beta pending hardware verification."
+            )
+        os.environ.setdefault("QT_MEDIA_BACKEND", "windows")
+        from PySide6.QtCore import QCoreApplication
         from PySide6.QtMultimedia import QAudioFormat, QAudioSource, QMediaDevices
+
+        if QCoreApplication.instance() is None:
+            raise MicrophoneError("Microphone capture requires an active Qt application session.")
 
         with self._lock:
             if self._source is not None:

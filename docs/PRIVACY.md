@@ -1,6 +1,6 @@
 # Orbit privacy guide
 
-The Windows app stores preferences in `%LOCALAPPDATA%\Orbit\settings.json`. SQLite in that directory contains conversations, personal memories, workflows, task history, schedules and audit records. Neither file has application-level encryption. The portable and installed editions share this profile. Protect your Windows account and backups.
+The Windows app stores preferences in `%LOCALAPPDATA%\Orbit\settings.json`. SQLite in that directory (`orbit.db`) enables `PRAGMA secure_delete = ON` (zeroing freed pages on deletion), truncates `-wal` journal files on clean shutdown (`PRAGMA wal_checkpoint(TRUNCATE)`), and restricts `%LOCALAPPDATA%\Orbit` Windows directory permissions (`SYSTEM`, `Administrators`, and the signed-in user only, removing inherited `Users`/`Everyone` read access). Conversations, personal memories, workflows, task history, schedules and audit records remain unencrypted at rest inside the database; protect your Windows account (and use BitLocker / Windows EFS where full-disk encryption is required). The portable and installed editions share this profile.
 
 Use Temp to omit a conversation from saved chat history. Temp still sends your prompt to the selected model. Personal memory is opt-in. Keep cloud memory sharing off unless intended. Credentials use Windows Credential Manager. Never put secrets into prompts, URLs, workflow arguments or plugin configuration.
 

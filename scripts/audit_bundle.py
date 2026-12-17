@@ -7,6 +7,8 @@ from PyInstaller.archive.readers import CArchiveReader
 root = Path("dist/Orbit")
 for name in ("Orbit.exe", "_internal/PySide6/plugins/platforms/qwindows.dll",
              "_internal/ThirdParty.txt", "_internal/Orbit.ico",
+             "_internal/LICENSE", "_internal/licenses/python/LICENSE.txt",
+             "_internal/playwright/driver/LICENSE",
              "_internal/licenses/LGPL-3.0-only.txt", "_internal/licenses/GPL-3.0-only.txt"):
     if not (root / name).is_file():
         raise SystemExit(f"Missing {name}")
@@ -18,8 +20,10 @@ for path in root.rglob("*"):
         raise SystemExit(f"Unexpected link {path}")
     if not path.is_file():
         continue
-    if (path.name.lower() in {"qpdf.dll", "qt6pdf.dll", "qtexttospeech_mock.dll", "qt6virtualkeyboard.dll"}
-            or path.suffix.lower() in blocked or path.name.lower().startswith((".env", "settings.json", "orbit.db"))
+    low = path.name.lower()
+    if (low in {"qpdf.dll", "qt6pdf.dll", "qtexttospeech_mock.dll", "qt6virtualkeyboard.dll", "ffmpegmediaplugin.dll"}
+            or low.startswith(("avcodec-", "avformat-", "avutil-", "swresample-", "swscale-"))
+            or path.suffix.lower() in blocked or low.startswith((".env", "settings.json", "orbit.db"))
             or {"screenshots", "recordings", "userdata", ".git", ".venv"} & set(path.parts)
             or key.search(path.read_bytes())):
         raise SystemExit(f"Review unexpected content in {path}")

@@ -7,7 +7,11 @@ Internal testing only. No public release, download activation or paid signing. S
 **Hold the public beta.** No public download or tag was created (`website/index.html` keeps download buttons disabled as `Coming Soon` while updating manifest sizes/hashes). UI refinement fixed high-contrast `OnboardingDialog` styling, eliminated onboarding/Chat window overlap, compacted Chat (`560x186`) and Pop (`620x590`), and eliminated clipped button labels.
 
 - **Automated regression suite (75 tests):** In sandboxed test execution, `73` tests passed (`1` Credential Manager roundtrip skipped by sandbox; `1` loopback socket redirect test blocked by sandbox loopback policy). Running the `2` user-session-dependent tests (`tests.test_phase10_endpoints` and `test_windows_credential_manager_roundtrip`) directly in user session passed `3/3`, confirming `75/75` passing across the suite with onboarding contrast, non-overlap, and zero button clipping checks.
-- **Rebuilt installer & installed verification:** `scripts/build.ps1` + `scripts/build-installer.ps1` + `scripts/audit_bundle.py` passed cleanly. Silent per-user install (`Orbit-Setup.exe /VERYSILENT`) installed matching SHA-256 `28d2445424...` to `%LOCALAPPDATA%\Programs\Orbit\Orbit.exe`; installed `--status --json` returned `0` errors with all `19` sensitive capabilities denied by default and Chat isolated (`chat_has_computer_control: false`); isolated `LOCALAPPDATA` launches verified `Welcome to Orbit` renders without Chat overlapping, Chat launches at `560x186`, and Pop launches at `620x590`.
+- **Rebuilt installer & release blocker resolution:**
+  - Excluded `ffmpegmediaplugin.dll` and all five bundled FFmpeg libraries (`avcodec-63.dll`, `avformat-63.dll`, `avutil-61.dll`, `swresample-7.dll`, `swscale-10.dll`) alongside disabling unverified physical microphone/camera enumeration and capture in packaged `Orbit.exe` beta builds (native Windows SAPI TTS remains enabled).
+  - Updated `_internal/ThirdParty.txt` with exact version-matched Qt/PySide6 `6.12.1` LGPLv3 corresponding-source links, shared-library replacement notice, 3-year source offer, and Playwright driver license verification (`scripts/audit_bundle.py`).
+  - Hardened packaged external Python worker plugins (`isolated_subprocess` marked incompatible at discovery and rejected fail-closed at enablement) and local SQLite privacy (`PRAGMA secure_delete = ON`, shutdown `PRAGMA wal_checkpoint(TRUNCATE)`, protected Windows user-only ACL on `%LOCALAPPDATA%\Orbit`).
+  - Rebuilt `Orbit.exe` (`9,059,679` bytes), `Orbit-Setup.exe` (`95,981,526` bytes), and `Orbit-Portable.zip` (`111,366,757` bytes); verified silent same-version upgrade to `%LOCALAPPDATA%\Programs\Orbit\Orbit.exe` (`ExitCode = 0`, matching SHA-256 `f00e86ca5c...`), `--status --json`, and protected directory ACL (`SYSTEM`, `Administrators`, owning user only). Public downloads remain closed until clean-machine Windows 10/11 VMs, different-version upgrade/uninstall choices, and publisher signing/verification pass.
 
 ### Installed Windows application (prior interactive validation)
 
@@ -41,9 +45,9 @@ The first hosted run after the site redesign passed 73 of 74 tests. The website 
 ### Internal SHA-256 manifest
 
 ```
-28d2445424fa7b4328d77c4a8a8c9765ade8153e90dd24a858b0fc77e7af5734  Orbit/Orbit.exe
-4d3a8dd034ecf8a101ddbf7e258e012917f761fb409d77baf1e47af3b6e05002  Orbit-Setup.exe
-562b6a1eed83d077d9cbb06a5c52558b8df575308410673a3a6387131a6e8182  Orbit-Portable.zip
+f00e86ca5c73ca3bc4a2a9cb5fce41d3b179a57fd6d3f7c46960c22b21f72db4  Orbit/Orbit.exe
+9fe8ebffbfaeba97c49a9275c3f4a7ab04c16c15041fe1ecb423094db6f68df1  Orbit-Setup.exe
+d369490d92b16e349ccf37bdb0895556e725193543055fc83f6ae0685644359e  Orbit-Portable.zip
 ```
 
 ## Historical Phase 9 validation on 2026-12-16

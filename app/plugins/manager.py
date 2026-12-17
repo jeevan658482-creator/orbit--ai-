@@ -161,13 +161,23 @@ class PluginManager:
         policy: PermissionPolicy,
         identity: AppIdentity,
         declarative_handler: Callable[[str, str, Mapping[str, object]], object] | None = None,
+        allow_subprocess_plugins: bool | None = None,
     ) -> None:
         self._plugins_dir = plugins_dir
         self._storage = storage
         self._policy = policy
         self._identity = identity
         self._declarative_handler = declarative_handler
+        self._allow_subprocess_plugins = (
+            (not bool(getattr(sys, "frozen", False)))
+            if allow_subprocess_plugins is None
+            else bool(allow_subprocess_plugins)
+        )
         self._plugins: dict[str, InstalledPlugin] = {}
+
+    @property
+    def allow_subprocess_plugins(self) -> bool:
+        return self._allow_subprocess_plugins
 
     @property
     def plugins_dir(self) -> Path:
@@ -198,6 +208,9 @@ class PluginManager:
                     min_version=manifest.min_orbit_version,
                     max_version=manifest.max_orbit_version,
                 )
+                if compat and not self._allow_subprocess_plugins and manifest.execution_mode == "isolated_subprocess":
+                    compat = False
+                    note = "Disabled in packaged Orbit builds (Python worker plugins require source edition)"
                 saved = self._storage.get_preference(self._state_pref_key(manifest.plugin_id), {})
                 if not isinstance(saved, dict):
                     saved = {}
@@ -392,8 +405,10 @@ class PluginManager:
         tool_name: str,
         arguments: Mapping[str, object],
     ) -> str:
-        if getattr(sys, "frozen", False):
-            raise SecurityBoundaryError("Python plugin workers require the source edition.")
+        if not self._allow_subprocess_plugins or getattr(sys, "frozen", False):
+            raise SecurityBoundaryError(
+                "External Python worker plugins are disabled in packaged Orbit builds."
+            )
         rel_entry = plug.manifest.worker_entrypoint.strip()
         if not rel_entry:
             raise SecurityBoundaryError("Plugin subprocess mode requires 'worker_entrypoint'.")

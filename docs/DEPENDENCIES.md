@@ -20,6 +20,9 @@ The local PyPI JSON checks for 38 installed distributions returned no active lis
 
 Complete the review of [Qt source and replacement obligations](https://www.qt.io/development/open-source-lgpl-obligations) and [FFmpeg redistribution](https://ffmpeg.org/legal.html). Provide version-matched corresponding source or a valid delivery arrangement, applicable notices and build information. A generic upstream link is insufficient evidence. No public redistribution clearance has been established.
 
-## Candidate recheck on 2026-12-17
+## Candidate recheck & LGPL update on 2026-12-17
 
-All 38 local package versions were checked again using public PyPI version metadata. No active listed advisories were returned. The five bundled FFmpeg libraries reported LGPL 2.1 or later and shared linking via their runtime metadata. Matching source, provenance, build flags, notices and native runtime security review remain release gates. No broad security or license clearance is implied.
+All 38 local package versions were checked again using public PyPI version metadata. No active listed advisories were returned.
+
+- **FFmpeg Exclusion:** `installer/Orbit.spec` excludes `ffmpegmediaplugin.dll` and all five bundled FFmpeg libraries (`avcodec-63.dll`, `avformat-63.dll`, `avutil-61.dll`, `swresample-7.dll`, `swscale-10.dll`) alongside disabling unverified physical camera/microphone capture in packaged beta builds (`scripts/audit_bundle.py` fails the build if any FFmpeg DLL is present).
+- **Qt 6.12.1 / PySide6 6.12.1 LGPLv3 Notices:** `installer/Orbit.spec` generates `_internal/ThirdParty.txt` with exact version-matched corresponding source URLs (`https://download.qt.io/archive/qt/6.12/6.12.1/single/`, `https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.12.1-src/`), explicit LGPLv3 shared-library replacement notice for `_internal/PySide6/`, and a 3-year written source delivery offer, bundled alongside `LGPL-3.0-only.txt`, `GPL-3.0-only.txt`, `python/LICENSE.txt`, and `playwright/driver/LICENSE`. Clean-machine verification and publisher signing ownership remain open release checks.

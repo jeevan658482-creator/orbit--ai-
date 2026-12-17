@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ctypes
+import ctypes.wintypes as wintypes
 import json
 import os
 import sqlite3
@@ -10,6 +12,96 @@ from datetime import datetime, timezone
 from pathlib import Path
 from threading import Lock
 from uuid import uuid4
+
+
+def harden_private_directory_acl(directory: Path) -> bool:
+    """Restrict a user-private Orbit data folder on Windows to SYSTEM, Administrators, and current user."""
+    if os.name != "nt":
+        return False
+    try:
+        resolved = directory.resolve()
+        advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+        advapi32.OpenProcessToken.argtypes = [
+            wintypes.HANDLE,
+            wintypes.DWORD,
+            ctypes.POINTER(wintypes.HANDLE),
+        ]
+        advapi32.OpenProcessToken.restype = wintypes.BOOL
+        advapi32.ConvertSidToStringSidW.argtypes = [
+            ctypes.c_void_p,
+            ctypes.POINTER(wintypes.LPWSTR),
+        ]
+        advapi32.ConvertSidToStringSidW.restype = wintypes.BOOL
+        advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [
+            wintypes.LPCWSTR,
+            wintypes.DWORD,
+            ctypes.POINTER(ctypes.c_void_p),
+            ctypes.POINTER(wintypes.ULONG),
+        ]
+        advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW.restype = wintypes.BOOL
+        advapi32.GetSecurityDescriptorDacl.argtypes = [
+            ctypes.c_void_p,
+            ctypes.POINTER(wintypes.BOOL),
+            ctypes.POINTER(ctypes.c_void_p),
+            ctypes.POINTER(wintypes.BOOL),
+        ]
+        advapi32.GetSecurityDescriptorDacl.restype = wintypes.BOOL
+        advapi32.SetNamedSecurityInfoW.argtypes = [
+            wintypes.LPWSTR,
+            ctypes.c_int,
+            wintypes.DWORD,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+        ]
+        advapi32.SetNamedSecurityInfoW.restype = wintypes.DWORD
+
+        token = wintypes.HANDLE()
+        if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(token)):
+            return False
+        try:
+            size = wintypes.DWORD(0)
+            advapi32.GetTokenInformation(token, 1, None, 0, ctypes.byref(size))
+            if not size.value:
+                return False
+            buf = ctypes.create_string_buffer(size.value)
+            if not advapi32.GetTokenInformation(token, 1, buf, size.value, ctypes.byref(size)):
+                return False
+            sid_ptr = ctypes.c_void_p.from_buffer_copy(buf.raw[: ctypes.sizeof(ctypes.c_void_p)])
+            sid_str_ptr = wintypes.LPWSTR()
+            if not advapi32.ConvertSidToStringSidW(sid_ptr, ctypes.byref(sid_str_ptr)):
+                return False
+            try:
+                user_sid = sid_str_ptr.value
+            finally:
+                kernel32.LocalFree(sid_str_ptr)
+        finally:
+            kernel32.CloseHandle(token)
+
+        if not user_sid:
+            return False
+        sddl = f"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;{user_sid})"
+        sd = ctypes.c_void_p()
+        if not advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, 1, ctypes.byref(sd), None):
+            return False
+        try:
+            present = wintypes.BOOL()
+            defaulted = wintypes.BOOL()
+            dacl = ctypes.c_void_p()
+            if not advapi32.GetSecurityDescriptorDacl(
+                sd, ctypes.byref(present), ctypes.byref(dacl), ctypes.byref(defaulted)
+            ):
+                return False
+            # DACL_SECURITY_INFORMATION (0x00000004) | PROTECTED_DACL_SECURITY_INFORMATION (0x80000000)
+            rc = advapi32.SetNamedSecurityInfoW(str(resolved), 1, 0x80000004, None, None, dacl, None)
+            return rc == 0
+        finally:
+            kernel32.LocalFree(sd)
+    except Exception:
+        return False
 
 
 def default_database_path() -> Path:
@@ -99,6 +191,8 @@ class LocalStorage:
         self._closed = False
         if str(self._db_path) != ":memory:":
             self._db_path.parent.mkdir(parents=True, exist_ok=True)
+            if self._db_path == default_database_path():
+                harden_private_directory_acl(self._db_path.parent)
         self._conn = sqlite3.connect(str(self._db_path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._initialize_schema()
@@ -112,6 +206,7 @@ class LocalStorage:
             if self._closed:
                 return
             self._conn.execute("PRAGMA foreign_keys = ON;")
+            self._conn.execute("PRAGMA secure_delete = ON;")
             self._conn.execute("PRAGMA journal_mode = WAL;")
             self._conn.execute("PRAGMA synchronous = NORMAL;")
             self._conn.execute("PRAGMA temp_store = MEMORY;")
@@ -694,4 +789,8 @@ class LocalStorage:
             if self._closed:
                 return
             self._closed = True
+            try:
+                self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+            except Exception:
+                pass
             self._conn.close()

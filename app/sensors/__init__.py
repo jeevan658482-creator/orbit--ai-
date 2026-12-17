@@ -7,6 +7,7 @@ from app.sensors.audio import (
     MicrophoneService,
     QtMicrophoneBackend,
     compute_pcm16_rms,
+    is_packaged_sensor_disabled,
     pcm16_to_wav_bytes,
 )
 from app.sensors.camera import (
@@ -48,5 +49,6 @@ __all__ = [
     "TTSVoiceInfo",
     "TextToSpeechService",
     "compute_pcm16_rms",
+    "is_packaged_sensor_disabled",
     "pcm16_to_wav_bytes",
 ]

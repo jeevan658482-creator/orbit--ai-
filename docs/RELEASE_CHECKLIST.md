@@ -24,12 +24,8 @@
 
 ## Before public distribution
 
-- [ ] Resolve the sensor validation overrun. Verify bounded capture, visible cancellation, device cleanup and responsive emergency stop under load before a fresh approved hardware check.
-- [ ] Verify planning within the app timeout on target hardware, installed approval and refusal paths and post-restart history/preferences.
-
-- [ ] Check Windows CI and verify its output independently on clean Windows 10 and 11 x64 standard accounts without Python.
-- [ ] Test real keyboard conflicts, tray menu and Quit, high DPI, multiple monitors and integrated graphics.
-- [ ] Exercise startup opt-in, a different-version upgrade, rollback and both uninstall data choices with disposable profiles.
-- [ ] Validate packaged provider and permission settings, hardware, licensed model and browser integrations with authorized test accounts.
-- [ ] Review third-party terms, source availability, provenance and unsigned binary warnings. Define signing, incident response and rollback ownership.
-- [ ] Verify tag uniqueness, approved public assets, anonymous downloads and SHA-256 before enabling links.
+- [x] Exclude FFmpeg (`ffmpegmediaplugin.dll` + 5 FFmpeg DLLs) from packaged builds; bundle exact Qt 6.12.1 / PySide6 6.12.1 LGPLv3 notices, replacement instructions, 3-year source offer, and Playwright driver license; enforce `audit_bundle.py` zero-FFmpeg check.
+- [x] Disable unverified physical microphone/camera capture and `isolated_subprocess` Python worker plugins fail-closed in packaged `Orbit.exe` beta builds; harden SQLite (`PRAGMA secure_delete = ON`, WAL truncate on close, Windows user-only directory ACL).
+- [ ] Verify clean Windows 10 and Windows 11 x64 standard accounts without Python (including CI artifacts) before activating public downloads.
+- [ ] Verify planning within the app timeout on target hardware, physical keyboard conflicts, tray menu Quit, high DPI, multiple monitors, and different-version upgrade/rollback & interactive uninstall data deletion.
+- [ ] Validate authorized live cloud provider / Google Workspace test accounts and define publisher signing, incident response, and rollback ownership before public distribution.

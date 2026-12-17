@@ -594,6 +594,25 @@ class Phase7MemoryWorkflowsExtensionsTests(unittest.TestCase):
                 self.assertTrue(exec_res.ok)
                 self.assertIn("brokered", exec_res.data.content)
 
+                # Packaged builds disable external Python worker plugins cleanly at discovery & approval
+                from app.automation.registry import ToolRegistry
+                from app.plugins.manager import PluginManager
+
+                pkg_mgr = PluginManager(
+                    plugins_dir=pdir,
+                    storage=ctx.storage,
+                    policy=ctx.policy,
+                    identity=ctx.identity,
+                    allow_subprocess_plugins=False,
+                )
+                pkg_plugs = pkg_mgr.discover_plugins()
+                self.assertEqual(len(pkg_plugs), 1)
+                self.assertFalse(pkg_plugs[0].compatible)
+                self.assertIn("packaged", pkg_plugs[0].compatibility_note.lower())
+                with self.assertRaises(SecurityBoundaryError):
+                    pkg_mgr.set_plugin_enabled("hello_ext", enabled=True, approved=True)
+                self.assertEqual(pkg_mgr.register_enabled_tools(ToolRegistry()), 0)
+
                 # MCP Server lifecycle: requires approval + test_connection + untrusted outputs + token in CredentialStore
                 srv = ctx.mcp_manager.add_server(
                     name="Local Mock MCP",

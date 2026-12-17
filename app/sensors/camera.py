@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from threading import Lock
@@ -15,6 +16,7 @@ from app.permissions.manager import PermissionManager
 from app.permissions.models import PermissionRequest
 from app.security.boundaries import TrustSource, UntrustedContent
 from app.security.classification import SensitiveOperationType, classify_action
+from app.sensors.audio import is_packaged_sensor_disabled
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,8 +82,14 @@ class QtCameraBackend:
         self._on_frame: Callable[[bytes, int, int], None] | None = None
 
     def list_cameras(self) -> list[CameraDeviceInfo]:
+        if is_packaged_sensor_disabled():
+            return []
+        os.environ.setdefault("QT_MEDIA_BACKEND", "windows")
+        from PySide6.QtCore import QCoreApplication
         from PySide6.QtMultimedia import QMediaDevices
 
+        if QCoreApplication.instance() is None:
+            return []
         default_cam = QMediaDevices.defaultVideoInput()
         default_id = bytes(default_cam.id()).decode("utf-8", errors="ignore")
         cameras: list[CameraDeviceInfo] = []
@@ -106,7 +114,16 @@ class QtCameraBackend:
         *,
         on_frame: Callable[[bytes, int, int], None] | None = None,
     ) -> str:
+        if is_packaged_sensor_disabled():
+            raise CameraError(
+                "Physical camera capture is disabled in Orbit v0.1.0-beta pending hardware verification."
+            )
+        os.environ.setdefault("QT_MEDIA_BACKEND", "windows")
+        from PySide6.QtCore import QCoreApplication
         from PySide6.QtMultimedia import QCamera, QMediaCaptureSession, QMediaDevices, QVideoSink
+
+        if QCoreApplication.instance() is None:
+            raise CameraError("Camera capture requires an active Qt application session.")
 
         with self._lock:
             if self._camera is not None:

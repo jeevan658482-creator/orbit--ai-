@@ -533,6 +533,13 @@ class Phase7DashboardWidget(QWidget):
         layout = QVBoxLayout(w)
 
         layout.addWidget(QLabel("Orbit Plugins (Discoverable manifests — external plugins require explicit approval):"))
+        if self._plugins is not None and not getattr(self._plugins, "allow_subprocess_plugins", True):
+            pkg_note = QLabel(
+                "Packaged build policy: Python worker plugins are disabled in Orbit.exe (source edition only)."
+            )
+            pkg_note.setObjectName("HintLabel")
+            pkg_note.setWordWrap(True)
+            layout.addWidget(pkg_note)
         self.plugins_list = QListWidget()
         layout.addWidget(self.plugins_list, 1)
 

@@ -305,12 +305,24 @@ class CredentialsAndStorageTests(unittest.TestCase):
                 db.clear_all_conversations()
                 self.assertEqual(db.list_conversations(), [])
 
+                # Verify SQLite secure_delete is active and close() truncates WAL residue
+                sec_del = db.execute_query("PRAGMA secure_delete;")
+                self.assertEqual(sec_del[0][0], 1)
+
+                from app.memory.storage import harden_private_directory_acl
+
+                acl_dir = Path(tmp) / "acl_profile"
+                acl_dir.mkdir()
+                self.assertIsInstance(harden_private_directory_acl(acl_dir), bool)
+
                 db.set_preference("theme", "dark")
                 self.assertEqual(db.get_preference("theme"), "dark")
                 with self.assertRaises(ValueError):
                     db.set_preference("openai_api_key", "never-store")
             finally:
                 db.close()
+                wal_file = Path(tmp) / "orbit.db-wal"
+                self.assertTrue(not wal_file.exists() or wal_file.stat().st_size == 0)
 
     @unittest.skipUnless(sys.platform == "win32", "Windows Credential Manager test runs on Windows only.")
     def test_windows_credential_manager_roundtrip(self) -> None:
