@@ -14,17 +14,17 @@
   <header><div class="wrap bar">
     <a class="brand" href="#top"><img src="assets/orbit-mark.svg" width="38" height="38" alt="">Orbit</a>
     <nav aria-label="Primary"><a href="#modes">Overview</a><a href="#security">Privacy</a><a href="#docs">Docs</a><a href="#faq">FAQ</a></nav>
-    <div class="actions"><button id="themeToggle" aria-label="Switch to light theme" title="Switch theme">☼</button><a class="outline" href="#download">Download ↓</a></div>
+    <div class="actions"><button id="themeToggle" aria-label="Switch to light theme" title="Switch theme">☼</button><a class="outline" href="#download">Release status ↓</a></div>
   </div></header>
   <main id="main">
     <section class="hero wrap">
       <div class="intro">
-        <p class="label"><span class="beacon"></span> Windows x64 &nbsp; / &nbsp; Beta preview</p>
+        <p class="label"><span class="beacon"></span> Windows preview · public downloads closed</p>
         <h1>Think with Orbit.<br><em>Act with Pop.</em></h1>
-        <p class="lead">Ask a question without leaving your desktop. When you’re ready to act, give Pop a task and choose what it can access.</p>
-        <div class="cta"><a class="btn" href="#download"><svg width="17" height="17" viewBox="0 0 17 17" fill="currentColor" aria-hidden="true"><path d="M0 1.8 7 1v7H0zm8-.9L17 0v8H8zM0 9h7v7l-7-.8zm8 0h9v8l-9-.9z"/></svg>Download for Windows</a>
-        <a class="link" href="#modes">See the app ↓</a></div>
-        <small>Coming Soon · Version 0.1.0 is in testing</small>
+        <p class="lead"><strong>A floating AI chat and desktop assistant for Windows</strong></p>
+        <p>Ask a question without leaving your desktop. When you’re ready to act, give Pop a task and choose what it can access.</p>
+        <div class="cta"><a class="btn" href="#modes">See Orbit in action ↓</a><a class="link" href="#setup">How setup works ↗</a></div>
+        <small>Version 0.1.0 · internal testing only</small>
       </div>
       <div class="cosmos" aria-hidden="true">
         <div class="halo"></div><div class="planet"></div><div class="orbit-line"></div>
@@ -34,7 +34,7 @@
     </section>
     <section id="modes" class="wrap band">
       <p class="label">On your desktop</p>
-      <div class="row"><h2>Two ways to work</h2>
+      <div class="row"><h2>See Orbit in action</h2>
         <div class="switch" role="group" aria-label="Application screenshots">
           <button class="tab-btn" data-mode="chat" aria-pressed="true">Orbit Chat</button>
           <button class="tab-btn" data-mode="pop" aria-pressed="false">Pop Agent</button>
@@ -55,21 +55,33 @@
         <figure><a href="assets/pop.png"><img loading="lazy" src="assets/pop.png" width="1375" height="813" alt="Pop in Assisted mode with an unsubmitted task and emergency stop control"></a><figcaption>Task draft before execution · Open full screenshot ↗</figcaption></figure>
       </article>
     </section>
+    <section id="setup" class="wrap band">
+      <p class="label">Choose your AI</p><h2>Two ways to get started</h2>
+      <div class="grid">
+        <div><h3>Local model</h3><p>Connect LM Studio or Ollama running on your PC. Select an existing model; Orbit does not bundle one. Local inference does not require a cloud API key.</p></div>
+        <div><h3>Cloud model</h3><p>No LM Studio required. Bring your own API key for a supported provider. Requests leave your PC and usage may cost money.</p></div>
+        <div><h3>Test connection → Ask your first question</h3><p>In Settings → AI Providers, select a provider and model, save a key if required, and test the connection. Open Chat using the configured shortcut shown in the tray, then send a question.</p></div>
+      </div><a class="link" href="https://github.com/jeevan658482-creator/orbit--ai-/blob/main/docs/INSTALLATION.md">Setup guide ↗</a>
+    </section>
+    <section class="wrap band" id="selection-demo">
+      <p class="label">Next feature · illustrative demo, not available in the current build</p><h2>Highlight text. Ask Orbit.</h2>
+      <div class="grid"><div><h3>1. Highlight</h3><p><mark>Photosynthesis converts light energy into chemical energy.</mark></p></div><div><h3>2. Press a shortcut</h3><p>Orbit opens a floating explanation draft using only your selected text, not the whole screen.</p></div><div><h3>3. Get an explanation</h3><p>Example answer: Plants use sunlight to make sugars that store energy. Review the draft before sending it to your chosen model.</p></div></div>
+    </section>
     <section id="security" class="wrap band">
       <p class="label">Security &amp; privacy</p><h2>You choose what Pop can do</h2>
       <div class="grid">
         <div><h3>Local by default</h3><p>Settings and history live in your Windows profile. The database is unencrypted. Provider keys use Windows Credential Manager. Cloud requests send content off your PC.</p></div>
-        <div><h3>Access starts denied</h3><p>Review each capability in Settings → Permissions. Camera and microphone use require permission. Check the activity indicators and review sensitive requests before approving.</p></div>
+        <div><h3>Access starts denied</h3><p>Review each capability in Settings → Permissions. Microphone and camera capture are unavailable in the packaged preview. Review sensitive requests before approving other capabilities.</p></div>
         <div><h3>Stop a task</h3><p><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Esc</kbd></p><p>Emergency stop cancels active work and blocks more actions until reset. It cannot undo completed actions.</p></div>
       </div>
       <a class="link" href="https://github.com/jeevan658482-creator/orbit--ai-/blob/main/SECURITY.md">Report a security issue privately ↗</a>
     </section>
     <section id="download" class="wrap band">
       <p class="label">Windows 10 / 11 · x64</p><h2>Download for Windows</h2>
-      <p>Orbit 0.1.0 is in testing. These unsigned builds are for internal checks. Public downloads are closed. Keep SmartScreen and Defender enabled.</p>
-      <div class="files"><div><div><strong>Orbit-Setup.exe</strong> · 95,981,526 bytes<code>SHA-256 9fe8ebffbfaeba97c49a9275c3f4a7ab04c16c15041fe1ecb423094db6f68df1</code></div><button disabled aria-label="Orbit-Setup.exe coming soon">Coming Soon</button></div>
-<div><div><strong>Orbit-Portable.zip</strong> · 111,366,757 bytes<code>SHA-256 d369490d92b16e349ccf37bdb0895556e725193543055fc83f6ae0685644359e</code></div><button disabled aria-label="Orbit-Portable.zip coming soon">Coming Soon</button></div></div>
-      <p>Target hardware has 8–16 GB RAM and integrated graphics. Local models may require more memory. No Python, VS Code or bundled model is required.</p>
+      <p>Orbit 0.1.0 is an internal Windows preview. Public downloads are closed. Clean Windows 10/11 tests, upgrade and interactive uninstall checks, and publisher signing decisions are still pending. Keep SmartScreen and Defender enabled. Microphone and camera capture are unavailable in this packaged preview.</p>
+      <div class="files"><div><div><strong>Orbit-Setup.exe</strong> · 95,981,526 bytes</div><button disabled aria-label="Orbit-Setup.exe coming soon">Coming Soon</button></div>
+<div><div><strong>Orbit-Portable.zip</strong> · 111,366,757 bytes</div><button disabled aria-label="Orbit-Portable.zip coming soon">Coming Soon</button></div></div>
+      <p>Target hardware has 8–16 GB RAM and integrated graphics. Local models may require more memory. No Python or VS Code is required. Orbit does not include an AI model.</p>
       <a class="link" href="https://github.com/jeevan658482-creator/orbit--ai-/blob/main/CHANGELOG.md">Release notes ↗</a> &nbsp; · &nbsp;
       <a class="link" href="https://github.com/jeevan658482-creator/orbit--ai-/blob/main/docs/KNOWN_LIMITATIONS.md">Known limitations ↗</a>
     </section>
@@ -82,7 +94,7 @@
 <a href="https://github.com/jeevan658482-creator/orbit--ai-/blob/main/docs/UNINSTALLATION.md">Uninstallation<span aria-hidden="true">↗</span></a></div>
     </section>
     <section class="wrap band guide" id="faq"><div><p class="label">FAQ</p><h2>Common questions</h2></div><div>
-      <details><summary>Do I need a paid AI subscription?</summary><p>No. Use an existing model in LM Studio or Ollama. Cloud providers may charge for requests.</p></details>
+      <details><summary>Do I need a paid AI subscription?</summary><p>No. Use LM Studio or Ollama, or configure a supported cloud provider with your own API key. Cloud requests may cost money.</p></details>
       <details><summary>Can I use Orbit offline?</summary><p>Yes, with a running local model server. Enable Offline Mode in AI Providers to restrict AI requests to loopback. External integrations still have their own permissions.</p></details>
       <details><summary>What happens if a shortcut is in use?</summary><p>Open Settings from the tray, select Shortcuts and choose a free combination. Confirm emergency stop works before giving Pop a task.</p></details>
       <details><summary>Does uninstalling remove my history?</summary><p>History is kept by default. Interactive uninstall offers a deletion choice. Remove stored credentials separately in Windows Credential Manager.</p></details>
