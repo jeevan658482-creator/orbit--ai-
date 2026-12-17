@@ -80,6 +80,7 @@ class SettingsWindow(QDialog):
     ai_settings_changed = Signal()
     models_detected = Signal(list)
     settings_saved = Signal()
+    first_question_requested = Signal()
 
     def __init__(
         self,
@@ -329,13 +330,23 @@ class SettingsWindow(QDialog):
         layout.addLayout(form)
 
         btn_row = QHBoxLayout()
+        self.first_question_btn = QPushButton("Ask your first question")
+        self.first_question_btn.setEnabled(False)
+        self.first_question_btn.clicked.connect(self._ask_first_question)
         self.save_ai_btn = QPushButton("Save AI Settings")
         self.save_ai_btn.setObjectName("PrimaryButton")
         self.save_ai_btn.clicked.connect(self.save_ai_settings)
         btn_row.addWidget(self.save_ai_btn)
+        btn_row.addWidget(self.first_question_btn)
         btn_row.addStretch(1)
         layout.addLayout(btn_row)
 
+        hint = QLabel("Choose Local (LM Studio / Ollama) or Cloud BYOK. Cloud usage may cost money. Test connection → Ask your first question.")
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+        for field in (self.endpoint_edit, self.default_model_combo.lineEdit()):
+            field.textChanged.connect(lambda: self.first_question_btn.setEnabled(False))
+        self.offline_mode_cb.toggled.connect(lambda: self.first_question_btn.setEnabled(False))
         self._refresh_key_status()
         return tab
 
@@ -361,6 +372,7 @@ class SettingsWindow(QDialog):
         self.api_key_edit.clear()
         self._refresh_key_status()
         self._set_connection_badge("Not tested", ok=None)
+        self.first_question_btn.setEnabled(False)
 
     def _refresh_key_status(self) -> None:
         pid = self.current_provider_id()
@@ -412,6 +424,7 @@ class SettingsWindow(QDialog):
         if not self.save_ai_settings():
             return
         cfg = self.current_generation_config()
+        self.first_question_btn.setEnabled(False)
         self._set_connection_badge("Testing connection…", ok=None)
         self.detect_models_btn.setEnabled(False)
         self.test_conn_btn.setEnabled(False)
@@ -456,7 +469,13 @@ class SettingsWindow(QDialog):
             self.default_model_combo.blockSignals(False)
             self.models_detected.emit(self._detected_models)
             self.settings_saved.emit()
+        self.first_question_btn.setEnabled(result_obj.ok and result_obj.provider_id == self.current_provider_id() and bool(self.default_model_combo.currentText().strip()))
         self.footer_status.setText(result_obj.message)
+
+    def _ask_first_question(self) -> None:
+        if self.save_ai_settings():
+            self.hide()
+            self.first_question_requested.emit()
 
     def save_ai_settings(self) -> bool:
         pid = self.current_provider_id()
