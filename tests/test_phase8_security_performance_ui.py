@@ -9,12 +9,13 @@ import tracemalloc
 import unittest
 from pathlib import Path
 from typing import Iterator, Mapping
+from uuid import uuid4
 
 os.environ.setdefault("QT_QPA_PLATFORM", "windows")
 
 from unittest.mock import patch
 
-from PySide6.QtCore import QPoint, Qt, QTimer
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton
 
@@ -382,13 +383,12 @@ class Phase8SecurityPerformanceUITests(unittest.TestCase):
                     ]
                     widget.accept()
                     return
-            if not observed.get("dialog_visible"):
-                QTimer.singleShot(30, _inspect_onboarding)
 
         created_controllers: list[OrbitDesktopApp] = []
         orig_controller_cls = OrbitDesktopApp
 
         def _capture_controller(*args: object, **kwargs: object) -> OrbitDesktopApp:
+            kwargs["instance_name"] = f"orbit-onboarding-test-{uuid4().hex}"
             ctrl = orig_controller_cls(*args, **kwargs)  # type: ignore[arg-type]
             created_controllers.append(ctrl)
             return ctrl
@@ -401,8 +401,9 @@ class Phase8SecurityPerformanceUITests(unittest.TestCase):
                 patch.object(app, "exec", return_value=0),
             ):
                 try:
-                    QTimer.singleShot(30, _inspect_onboarding)
                     exit_code = orbit_main.launch_desktop_app(mode="chat", enable_tray=False)
+                    app.processEvents()
+                    _inspect_onboarding()
                 finally:
                     for ctrl in created_controllers:
                         ctrl.shutdown()

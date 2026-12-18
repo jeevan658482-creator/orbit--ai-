@@ -12,6 +12,8 @@ Public downloads remain closed. These checksums identify the internal candidate 
 
 ### Release validation
 
+- Disable unsupported microphone and camera controls in the packaged preview UI and explain why they are unavailable. Offline text-to-speech stays available.
+
 - Resolved packaged release-blocker checks: excluded FFmpeg DLLs (`ffmpegmediaplugin.dll` + 5 FFmpeg DLLs) from Windows builds, added exact version-matched Qt/PySide6 `6.12.1` LGPLv3 source notices and replacement info in `ThirdParty.txt`, disabled unverified physical microphone/camera capture and external Python worker plugins fail-closed in packaged `Orbit.exe`, and hardened SQLite privacy (`PRAGMA secure_delete = ON`, `wal_checkpoint(TRUNCATE)` on close, protected Windows user-only ACL on `%LOCALAPPDATA%\Orbit`).
 - Refined the Lemon AI-inspired floating UI: narrowed compact Chat (`560x186`) and Pop (`620x590`) windows, moved utility controls cleanly off cramped header bars, eliminated button label clipping (`History`, Pop controls), and styled high-contrast dark/light `OnboardingDialog` without overlapping Chat/Pop on launch.
 - Added automated non-clipping, onboarding non-overlap, packaged sensor/plugin fail-closed, and SQLite privacy regression tests (75 total tests) and rebuilt/verified `Orbit-Setup.exe` (`95,981,526` bytes).

@@ -43,7 +43,7 @@ from app.models.providers import ProviderRegistry
 from app.permissions.manager import PermissionManager, PermissionPolicy
 from app.permissions.models import ApprovalResponse, AutonomyLevel, PermissionLevel, PermissionRequest
 from app.security.classification import EXPLICIT_CONFIRMATION_OPERATIONS, RiskLevel
-from app.sensors.audio import MicrophoneService
+from app.sensors.audio import MicrophoneService, is_packaged_sensor_disabled
 from app.sensors.camera import CameraService, CapturedPhoto
 from app.sensors.screen import CapturedScreenshot
 from app.sensors.speech import SpeechRecognizerService, SpeechTranscriptionResult, STTBackendMode
@@ -437,6 +437,9 @@ class PopAgentWindow(FloatingPopupBase):
         self.voice_btn.setObjectName("ToolIconButton")
         self.voice_btn.setToolTip("Push-to-talk voice instruction for Pop (requires Microphone permission)")
         self.voice_btn.clicked.connect(self.toggle_voice_instruction)
+        if is_packaged_sensor_disabled():
+            self.voice_btn.setEnabled(False)
+            self.voice_btn.setToolTip("Microphone capture is unavailable in this packaged preview.")
 
         self.start_btn = QPushButton("Start Task")
         self.start_btn.setObjectName("PrimaryButton")
@@ -607,6 +610,12 @@ class PopAgentWindow(FloatingPopupBase):
         self.camera_meta_label = QLabel(
             "Camera inactive (denied by default). Never activates silently or transmits photos automatically."
         )
+        if is_packaged_sensor_disabled():
+            unavailable = "Camera capture is unavailable in this packaged preview."
+            self.camera_meta_label.setText(unavailable)
+            for button in (self.cam_start_btn, self.cam_capture_btn, self.cam_analyze_btn, self.cam_stop_btn):
+                button.setEnabled(False)
+                button.setToolTip(unavailable)
         self.camera_meta_label.setWordWrap(True)
         self.camera_preview_label = QLabel("Camera preview inactive")
         self.camera_preview_label.setAlignment(Qt.AlignmentFlag.AlignCenter)

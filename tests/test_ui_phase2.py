@@ -6,6 +6,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from typing import Callable, Iterator, Mapping
 from uuid import uuid4
 
@@ -99,6 +100,24 @@ class Phase2DesktopUITests(unittest.TestCase):
         deadline = QDeadlineTimer(3000)
         while not condition() and not deadline.hasExpired():
             QTest.qWait(20)
+
+    def test_packaged_preview_disables_hardware_capture_controls(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch("app.ui.chat_window.is_packaged_sensor_disabled", return_value=True),
+            patch("app.ui.pop_window.is_packaged_sensor_disabled", return_value=True),
+        ):
+            ctrl = self._create_controller(tmp, enable_tray=False)
+            try:
+                ctrl.chat_window.refresh_sensor_states()
+                self.assertFalse(ctrl.chat_window.mic_btn.isEnabled())
+                self.assertIn("unavailable", ctrl.chat_window.mic_btn.toolTip())
+                self.assertFalse(ctrl.pop_window.voice_btn.isEnabled())
+                self.assertFalse(ctrl.pop_window.cam_start_btn.isEnabled())
+                self.assertFalse(ctrl.pop_window.cam_capture_btn.isEnabled())
+                self.assertIn("unavailable", ctrl.pop_window.camera_meta_label.text())
+            finally:
+                ctrl.shutdown()
 
     def test_startup_windows_escape_hide_and_shutdown(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -36,7 +36,7 @@ from app.models.contracts import ModelDescriptor, ModelGenerationConfig, Provide
 from app.models.http_transport import is_loopback_url
 from app.permissions.manager import PermissionManager, PermissionPolicy
 from app.permissions.models import PermissionLevel
-from app.sensors.audio import MicrophoneService
+from app.sensors.audio import MicrophoneService, is_packaged_sensor_disabled
 from app.sensors.speech import SpeechRecognizerService, SpeechTranscriptionResult, STTBackendMode
 from app.sensors.tts import TextToSpeechService
 from app.settings.models import OrbitSettings, ThemeMode
@@ -798,6 +798,15 @@ class OrbitChatWindow(FloatingPopupBase):
             self._clear_stt_refs()
 
     def refresh_sensor_states(self) -> None:
+        if is_packaged_sensor_disabled():
+            self.mic_btn.setEnabled(False)
+            self.mic_btn.setText("Mic")
+            self.mic_btn.setToolTip("Microphone capture is unavailable in this packaged preview.")
+            self.mic_indicator.setVisible(False)
+            self.mic_level_bar.setVisible(False)
+            self.actions_bar_widget.setVisible(self._expanded)
+            return
+        self.mic_btn.setEnabled(True)
         if self._mic_service is not None and self._mic_service.is_recording:
             self.mic_btn.setText("Stop Mic")
             self.actions_bar_widget.setVisible(True)
