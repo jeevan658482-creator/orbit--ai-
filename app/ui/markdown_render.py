@@ -30,7 +30,7 @@ def render_markdown_fragment(text: str, mode: ThemeMode) -> str:
         parts.append(
             f'<div style="margin:6px 0; border:1px solid {p.border}; border-radius:8px; '
             f'background:{p.bg_elevated}; padding:8px 10px;">'
-            f'<div style="font-size:10px; color:{p.text_muted}; margin-bottom:4px;">{lang}</div>'
+            f'<div style="font-size:12px; color:{p.text_muted}; margin-bottom:4px;">{lang}</div>'
             f'<pre style="margin:0; white-space:pre-wrap; font-family:Consolas, monospace; '
             f'font-size:12px; color:{p.text_primary};">{code}</pre></div>'
         )
@@ -89,7 +89,7 @@ def render_conversation_html(
     if not turns and not streaming_text:
         blocks.append(
             f'<div style="color:{p.text_muted}; padding:8px 4px;">'
-            "Ask Orbit anything. Responses stream here with Markdown and code formatting."
+            "Ask Orbit a question or paste text to explain."
             "</div>"
         )
     else:
@@ -98,7 +98,7 @@ def render_conversation_html(
                 blocks.append(
                     f'<div style="margin:6px 0 8px 28px; padding:8px 11px; border-radius:12px; '
                     f'background:{p.bg_elevated}; border:1px solid {p.border};">'
-                    f'<div style="font-size:10px; font-weight:700; color:{p.accent}; margin-bottom:2px;">You</div>'
+                    f'<div style="font-size:12px; font-weight:700; color:{p.accent}; margin-bottom:2px;">You</div>'
                     f'<div>{render_markdown_fragment(content, mode)}</div></div>'
                 )
             elif role == "error":
@@ -116,7 +116,7 @@ def render_conversation_html(
                 blocks.append(
                     f'<div style="margin:6px 28px 10px 0; padding:9px 12px; border-radius:12px; '
                     f'background:{p.bg_surface}; border:1px solid {p.border};">'
-                    f'<div style="font-size:10px; font-weight:700; color:{p.safe}; margin-bottom:2px;">Orbit</div>'
+                    f'<div style="font-size:12px; font-weight:700; color:{p.accent}; margin-bottom:4px;">Orbit</div>'
                     f'<div>{render_markdown_fragment(content, mode)}</div></div>'
                 )
 
@@ -124,13 +124,13 @@ def render_conversation_html(
             blocks.append(
                 f'<div style="margin:6px 28px 10px 0; padding:9px 12px; border-radius:12px; '
                 f'background:{p.bg_surface}; border:1px solid {p.accent};">'
-                f'<div style="font-size:10px; font-weight:700; color:{p.accent}; margin-bottom:2px;">Orbit · Streaming…</div>'
+                f'<div style="font-size:12px; font-weight:700; color:{p.accent}; margin-bottom:2px;">Orbit · Streaming…</div>'
                 f'<div>{render_markdown_fragment(streaming_text, mode)}</div></div>'
             )
 
     return (
         f'<html><body style="margin:0; padding:4px; color:{p.text_primary}; '
-        f'font-family:\'Segoe UI Variable Text\', \'Segoe UI\', sans-serif; font-size:13px;">'
+        f'font-family:\'Segoe UI Variable Text\', \'Segoe UI\', sans-serif; font-size:14px;">'
         + "".join(blocks)
         + "</body></html>"
     )
