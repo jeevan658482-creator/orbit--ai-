@@ -1,4 +1,4 @@
-"""Theme tokens and stylesheets inspired by Lemon AI's minimal floating UI."""
+"""Orbit desktop palettes and native Qt component styles."""
 
 from __future__ import annotations
 
@@ -29,39 +29,39 @@ class ThemePalette:
 
 
 DARK_PALETTE = ThemePalette(
-    bg_window="#121622",
-    bg_surface="#181D2C",
-    bg_elevated="#20273B",
-    bg_input="#151A28",
-    border="#2B344D",
-    border_focus="#38BDF8",
-    text_primary="#F1F5F9",
-    text_muted="#94A3B8",
-    accent="#38BDF8",
-    accent_hover="#0EA5E9",
-    accent_text="#071B2B",
-    safe="#22C55E",
-    warn="#F59E0B",
-    danger="#EF4444",
-    danger_bg="#3A1820",
+    bg_window="#101018",
+    bg_surface="#191923",
+    bg_elevated="#242432",
+    bg_input="#14141E",
+    border="#373746",
+    border_focus="#B8ABFF",
+    text_primary="#F6F5FF",
+    text_muted="#B6B5CA",
+    accent="#BDAFFF",
+    accent_hover="#D3C9FF",
+    accent_text="#1B1535",
+    safe="#6CE3BA",
+    warn="#FFC576",
+    danger="#FF909C",
+    danger_bg="#391C29",
 )
 
 LIGHT_PALETTE = ThemePalette(
-    bg_window="#F8FAFC",
+    bg_window="#F4F4FA",
     bg_surface="#FFFFFF",
-    bg_elevated="#F1F5F9",
+    bg_elevated="#EBEAF6",
     bg_input="#FFFFFF",
-    border="#DCE3EE",
-    border_focus="#0284C7",
-    text_primary="#0F172A",
-    text_muted="#475569",
-    accent="#0284C7",
-    accent_hover="#0369A1",
+    border="#D8D7E7",
+    border_focus="#6046D0",
+    text_primary="#1B1931",
+    text_muted="#545268",
+    accent="#5A40CB",
+    accent_hover="#4932B3",
     accent_text="#FFFFFF",
-    safe="#16A34A",
-    warn="#D97706",
-    danger="#DC2626",
-    danger_bg="#FEE2E2",
+    safe="#096749",
+    warn="#885100",
+    danger="#B11739",
+    danger_bg="#FFE9EF",
 )
 
 
@@ -85,6 +85,10 @@ def build_stylesheet(mode: ThemeMode) -> str:
         border-radius: 18px;
     }}
 
+    QFrame#FloatingCard {{
+        background: qlineargradient(x1:0,y1:0,x2:0.6,y2:1,
+            stop:0 {p.bg_elevated}, stop:0.48 {p.bg_window}, stop:1 {p.bg_window});
+    }}
     QDialog, QMessageBox {{
         background-color: {p.bg_window};
         color: {p.text_primary};
@@ -102,44 +106,44 @@ def build_stylesheet(mode: ThemeMode) -> str:
     }}
 
     QLabel#TitleLabel {{
-        font-size: 14px;
+        font-size: 16px;
         font-weight: 600;
         color: {p.text_primary};
     }}
 
     QLabel#SubtitleLabel, QLabel#HintLabel {{
-        font-size: 11px;
+        font-size: 12px;
         color: {p.text_muted};
     }}
 
     QLabel#StatusBadgeSafe {{
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 600;
         color: {p.safe};
         background-color: {p.bg_elevated};
         border: 1px solid {p.border};
         border-radius: 9px;
-        padding: 2px 8px;
+        padding: 2px 6px;
     }}
 
     QLabel#StatusBadgeWarn {{
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 600;
         color: {p.warn};
         background-color: {p.bg_elevated};
         border: 1px solid {p.border};
         border-radius: 9px;
-        padding: 2px 8px;
+        padding: 2px 6px;
     }}
 
     QLabel#StatusBadgeDanger {{
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 600;
         color: {p.danger};
         background-color: {p.danger_bg};
         border: 1px solid {p.danger};
         border-radius: 9px;
-        padding: 2px 8px;
+        padding: 2px 6px;
     }}
 
     QFrame#ComposerBox, QFrame#PanelBox {{
@@ -198,7 +202,7 @@ def build_stylesheet(mode: ThemeMode) -> str:
 
     QPushButton:disabled {{
         color: {p.text_muted};
-        opacity: 0.65;
+        border-color: transparent;
     }}
 
     QPushButton#PrimaryButton {{
@@ -220,21 +224,31 @@ def build_stylesheet(mode: ThemeMode) -> str:
     }}
 
     QPushButton#ToolIconButton {{
-        background-color: {p.bg_elevated};
-        color: {p.text_primary};
-        border: 1px solid {p.border};
+        background-color: transparent;
+        color: {p.text_muted};
+        border: 1px solid transparent;
         border-radius: 8px;
-        padding: 4px 8px;
+        padding: 4px 6px;
         min-height: 20px;
         font-size: 12px;
     }}
 
-    QPushButton#ToolIconButton:checked {{
-        border-color: {p.accent};
+    QPushButton#ToolIconButton:hover, QPushButton#ToolIconButton:checked {{
+        background-color: {p.bg_elevated};
         color: {p.accent};
     }}
+    QPushButton#ToolIconButton:checked {{ border-color: {p.border_focus}; }}
+    QPushButton#ToolIconButton:disabled {{ color: {p.text_muted}; }}
+    QPushButton#PrimaryButton:disabled {{
+        background-color: {p.bg_elevated};
+        color: {p.text_muted};
+        border: 1px solid {p.border};
+    }}
+    QPushButton#ToolIconButton:focus, QPushButton:focus, QComboBox:focus {{
+        border: 1px solid {p.border_focus};
+    }}
 
-    QListWidget {{
+        QListWidget {{
         background-color: {p.bg_surface};
         border: 1px solid {p.border};
         border-radius: 12px;
@@ -318,6 +332,22 @@ def build_stylesheet(mode: ThemeMode) -> str:
         background-color: {p.bg_elevated};
     }}
 
+    QDialog#SettingsDialog QLabel#TitleLabel {{ font-size: 21px; }}
+    QTabBar::tab:selected {{ color: {p.accent}; }}
+    QTabBar::tab:hover:!selected {{ color: {p.text_primary}; }}
+    QToolTip {{
+        background-color: {p.bg_elevated};
+        color: {p.text_primary};
+        border: 1px solid {p.border};
+        padding: 5px;
+    }}
+    QPlainTextEdit#SeamlessInput, QLineEdit#TaskEntry {{
+        font-size: 15px;
+        background: transparent;
+        border: none;
+        padding: 4px;
+    }}
+    QPlainTextEdit#SeamlessInput:focus, QLineEdit#TaskEntry:focus {{ border-bottom: 1px solid {p.border_focus}; }}
     QScrollArea {{
         border: none;
         background-color: transparent;
