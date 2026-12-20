@@ -1,9 +1,9 @@
-"""Refined Lemon AI-inspired lightweight floating desktop dot for quick Orbit & Pop access."""
+"""Floating Orbit launcher with active and emergency states."""
 
 from __future__ import annotations
 
 from PySide6.QtCore import QPoint, Qt, Signal
-from PySide6.QtGui import QAction, QColor, QMouseEvent, QPainter, QPen
+from PySide6.QtGui import QAction, QColor, QMouseEvent, QPainter, QPen, QRadialGradient
 from PySide6.QtWidgets import QMenu, QWidget
 
 
@@ -22,9 +22,9 @@ class FloatingDotWidget(QWidget):
         self._moved = False
         self._hovered = False
         self._status_mode = "idle"  # "idle" | "active" | "danger"
-        self._bg_color = QColor("#121622")
-        self._border_color = QColor("#2B344D")
-        self._accent = QColor("#38BDF8")
+        self._bg_color = QColor("#101018")
+        self._border_color = QColor("#373746")
+        self._accent = QColor("#BDAFFF")
 
         flags = Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool
         if always_on_top:
@@ -100,10 +100,21 @@ class FloatingDotWidget(QWidget):
         painter.drawEllipse(5, 5, 38, 38)
 
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(ring_color)
-        dot_size = 12 if self._hovered else 10
-        offset = 24 - (dot_size // 2)
-        painter.drawEllipse(offset, offset, dot_size, dot_size)
+        painter.translate(24, 24)
+        painter.rotate(-25)
+        if self._hovered:
+            painter.scale(1.1, 1.1)
+        planet = QRadialGradient(-4, -5, 18)
+        planet.setColorAt(0, ring_color.lighter(145))
+        planet.setColorAt(0.55, ring_color)
+        planet.setColorAt(1, ring_color.darker(175))
+        painter.setBrush(planet)
+        painter.drawEllipse(-10, -10, 20, 20)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(self._bg_color, 3.5))
+        painter.drawArc(-15, -5, 30, 10, 155 * 16, 230 * 16)
+        painter.setPen(QPen(ring_color.lighter(115), 1.6))
+        painter.drawArc(-15, -5, 30, 10, 155 * 16, 230 * 16)
         painter.end()
 
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
