@@ -425,7 +425,10 @@ class PopAgentWindow(FloatingPopupBase):
         task_layout.setSpacing(6)
 
         self.task_input = QLineEdit()
-        self.task_input.setPlaceholderText("Describe a task for Pop… (Plan to review, or Start Task)")
+        self.task_input.setObjectName("TaskEntry")
+        self.task_input.setAccessibleName("Task for Pop")
+        self.task_input.setPlaceholderText("Describe a task… Enter starts it")
+        self.task_input.setToolTip("Choose Plan to review first. Enter starts the task.")
         self.task_input.returnPressed.connect(self.start_task)
         self.task_input.textEdited.connect(self._invalidate_reviewed_plan)
 
