@@ -319,9 +319,9 @@ class OrbitChatWindow(FloatingPopupBase):
 
         self.input_box = QPlainTextEdit()
         self.input_box.setObjectName("SeamlessInput")
-        self.input_box.setPlaceholderText(
-            "Think with Orbit… (Enter to send, Shift+Enter newline, Esc to hide)"
-        )
+        self.input_box.setPlaceholderText("Ask Orbit anything…")
+        self.input_box.setAccessibleName("Message Orbit")
+        self.input_box.setToolTip("Enter to send · Shift+Enter for a new line · Esc to hide")
         self.input_box.setFixedHeight(56)
         self._return_filter = _ComposerReturnFilter(self.send_current_prompt, self.input_box)
         self.input_box.installEventFilter(self._return_filter)
@@ -332,7 +332,7 @@ class OrbitChatWindow(FloatingPopupBase):
 
         self.attach_btn = QPushButton("Attach")
         self.attach_btn.setObjectName("ToolIconButton")
-        self.attach_btn.setToolTip("Queue local file reference (attachment parsing arrives in Phase 4/6)")
+        self.attach_btn.setToolTip("Queue a local file reference")
         self.attach_btn.clicked.connect(self.handle_attach_clicked)
 
         self.mic_btn = QPushButton("Mic")
@@ -345,7 +345,7 @@ class OrbitChatWindow(FloatingPopupBase):
 
         self.screen_btn = QPushButton("Screen")
         self.screen_btn.setObjectName("ToolIconButton")
-        self.screen_btn.setToolTip("Screen context denied by default (Phases 4/6)")
+        self.screen_btn.setToolTip("Screen context is off by default")
         self.screen_btn.clicked.connect(self.handle_screen_clicked)
 
         self.model_combo = QComboBox()
@@ -405,7 +405,7 @@ class OrbitChatWindow(FloatingPopupBase):
 
     def _default_status_text(self) -> str:
         offline = " · Offline Mode" if self._settings.offline_mode else ""
-        return f"Provider: {self._settings.selected_provider}{offline} · Chat isolated"
+        return f"{self._settings.selected_provider}{offline}"
 
     @property
     def is_expanded(self) -> bool:
