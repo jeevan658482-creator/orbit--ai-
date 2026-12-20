@@ -2,6 +2,8 @@
 
 ## 0.1.0 (unreleased)
 
+- Refreshed the Windows launcher, Chat and Pop inputs, conversation typography and Settings with coordinated light and dark themes.
+
 
 ### Internal preview artifact record (2026-12-17)
 
