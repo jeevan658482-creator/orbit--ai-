@@ -145,7 +145,7 @@ class SettingsWindow(QDialog):
         header = QHBoxLayout()
         title = QLabel("Orbit Settings")
         title.setObjectName("TitleLabel")
-        subtitle = QLabel("Phase 8 · Verified Security, Performance & Integrations")
+        subtitle = QLabel("Appearance, AI providers and access")
         subtitle.setObjectName("SubtitleLabel")
         header.addWidget(title)
         header.addStretch(1)
